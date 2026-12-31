@@ -300,7 +300,7 @@ public class MainActivity extends Activity {
         if ("update".equals(i.getAction())) { update(); return; }
         if (Intent.ACTION_SEND.equals(i.getAction())) {
             String t = i.getStringExtra(Intent.EXTRA_TEXT);
-            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://(www\\.)?walesonline\\.co\\.uk/[^\\s\"<>]+").matcher(t == null ? "" : t);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://(www\\.)?walesonline\\.co\\.uk(/[^\\s\"<>]*)?").matcher(t == null ? "" : t);
             if (m.find()) fromOutside(Uri.parse(m.group()));
             else android.widget.Toast.makeText(this, t("No WalesOnline link in that."), android.widget.Toast.LENGTH_LONG).show();
         } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && i.getData().isHierarchical()) {
@@ -315,7 +315,7 @@ public class MainActivity extends Activity {
         if (host == null || !(host.equalsIgnoreCase(NEWS) || ("www." + host).equalsIgnoreCase(NEWS))) return;
         Uri clean = new Uri.Builder().scheme("https").authority(NEWS).path(path).build();  // Drops tracking codes
         if (path.matches(STORY)) { fromLink = true; openStory(clean); return; }
-        if (path.length() < 2) return;  // The front page: the news list is already here
+        if (path.length() < 2) { fromLink = false; closeStory(); if (homeReady) home.evaluateJavascript("history.replaceState(null,'',location.pathname);view('news')", null); return; }  // The front page is the news list
         try { startActivity(new Intent(Intent.ACTION_VIEW, clean).setPackage("com.android.chrome")); }
         catch (android.content.ActivityNotFoundException e) { fromLink = true; openStory(clean); }
     }

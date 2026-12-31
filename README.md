@@ -13,11 +13,13 @@ You need Android 10 or newer.
 4. Open WalesOffline and choose **English** or **Cymraeg**.
 5. It asks whether to open WalesOnline links. Tap **Set up**, then **Add link**, tick both boxes and tap **Add**. On a Samsung, tap **Supported web addresses** and turn both on. The app comes back by itself when both are on.
 
-If your phone has Google's built-in AI (Gemini Nano), the app also offers **Just the facts**, which shortens a story to a few bullet points on the phone. Other phones don't show it. Everything else works the same.
+If your phone has Google's built-in AI (Gemini Nano), the app also offers **Just the facts**, which shortens a story to a few bullet points on the phone and shows them with the story's photos. Other phones don't show it. Everything else works the same.
 
 There is no account and no server. The app connects to WalesOnline for headlines, articles and photos, and to GitHub to look for updates. If you choose Welsh, it also downloads a language pack of about 30 MB from Google.
 
 Pull down on a section or a story to refresh it.
+
+Links to stories in other apps open in WalesOffline once its web addresses are on. An address typed into Chrome stays in Chrome. To move that page over, tap Chrome's menu, **Share**, then **WalesOffline**.
 
 ## Cymraeg
 The **English | Cymraeg** switch is at the top of the front page. Headlines and stories are translated on the phone by Google's translator, so expect mistakes, mostly in headlines. The English original is the correct version.

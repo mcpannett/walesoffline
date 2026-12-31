@@ -2,7 +2,7 @@ plugins { id("com.android.application") }
 android {
     namespace = "uk.walesoffline.app"
     compileSdk = 35
-    defaultConfig { applicationId = "uk.walesoffline.fork"; minSdk = 29; targetSdk = 35; versionCode = 8; versionName = "2.4" }
+    defaultConfig { applicationId = "uk.walesoffline.fork"; minSdk = 29; targetSdk = 35; versionCode = 9; versionName = "2.5" }
     // Phones only, and compressed: the translator is large.
     defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } }
     packaging { jniLibs { useLegacyPackaging = true } }

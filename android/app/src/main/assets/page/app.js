@@ -24,7 +24,7 @@ matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>credit()
 fetch('/cy.json').then(r=>r.json()).then(j=>{CY=j;if(lang==='cy')redraw()});
 // Everything is added as plain text, so nothing in a headline or a story can run as code.
 function inline(e,s){s.split(/\*\*(.+?)\*\*/).forEach((p,i)=>p&&e.append(i%2?el('b',p):p));return e}
-function show(md){const o=$('out');o.replaceChildren();let ul=null;for(const l of md.split('\n')){const s=l.trim();let m;if(!s)continue;
+function show(md){const o=$('facttext');o.replaceChildren();let ul=null;for(const l of md.split('\n')){const s=l.trim();let m;if(!s)continue;
  if(m=s.match(/^[-*•]\s+(.*)/)){if(!ul){ul=el('ul');o.append(ul)}ul.append(inline(el('li'),m[1]));continue}
  ul=null;if(m=s.match(/^#\s+(.*)/))o.append(inline(el('h1'),m[1]));else if(m=s.match(/^#{2,}\s+(.*)/))o.append(inline(el('h3'),m[1]));else o.append(inline(el('p'),s))}}
 const hold=(n,big)=>{const f=document.createDocumentFragment();if(big)f.append(el('div','','ph big'));for(let i=0;i<n;i++)f.append(el('div','','ph l'),el('div','','ph l s'));return f};
@@ -35,11 +35,14 @@ function view(v){if(mode==='news')newsY=scrollY;if(mode==='article')artY=scrollY
 let early=null;const photoId=u=>(u.match(/article(\d+)\.ece/)||[])[1]||u.split('?')[0];
 function openArticle(u){art=null;artY=0;early=null;const x=u&&data&&Object.values(data.sections).flat().find(x=>x.link.split(/[?#]/)[0]===u.split(/[?#]/)[0]);
  if(x){const f=el('figure'),i=pic(x);if(i){i.loading='eager';f.append(i);early={id:photoId(x.img),i}}$('story').replaceChildren(tx(el('h1'),x.title),x.summary?tx(el('p','','intro'),x.summary):'',i?f:'',hold(4))}else $('story').replaceChildren(hold(1,true),hold(4));ready=false;$('short').hidden=true;$('amsg').textContent=W('Opening story…');view('article');artY=0;scrollTo(0,0)}
+// A story photo with its caption. It disappears if the photo can't load.
+function photo(b,i){const f=el('figure');if(!i){i=el('img');i.referrerPolicy='no-referrer';i.src=b.s}i.alt=b.cap||'';i.onerror=()=>f.remove();f.append(i);if(b.cap)f.append(tx(el('figcaption'),b.cap));return f}
+const photos=()=>art?art.blocks.filter(b=>b.t==='img'&&/^https:/.test(b.s)):[];
 function showArticle(o){if(mode!=='article'&&!(mode==='news'&&o.force))return;if(mode!=='article')view('article');art=o;$('amsg').textContent='';const s=$('story');s.replaceChildren(tx(el('h1'),o.title));
  if(o.intro&&!o.blocks.some(b=>b.s===o.intro))s.append(tx(el('p','','intro'),o.intro));
  const d=new Date(o.date),t=[o.by&&W('By {}',o.by),isNaN(d)?'':date(d,true)+', '+hm(d/1000)].filter(Boolean).join(' · ');if(t)s.append(el('p',t,'by'));
  let ul=null;for(const b of o.blocks){if(b.t==='li'){if(!ul){ul=el('ul');s.append(ul)}ul.append(tx(el('li'),b.s));continue}ul=null;
-  if(b.t==='img'){if(!/^https:/.test(b.s))continue;const f=el('figure'),same=early&&early.i.complete&&early.i.naturalWidth>=600&&early.id===photoId(b.s),i=same?early.i:el('img');if(!same){i.referrerPolicy='no-referrer';i.loading=s.querySelector('figure')?'lazy':'eager';i.src=b.s}i.alt=b.cap||'';i.onerror=()=>f.remove();f.append(i);if(b.cap)f.append(tx(el('figcaption'),b.cap));s.append(f)}
+  if(b.t==='img'){if(!/^https:/.test(b.s))continue;const same=early&&early.i.complete&&early.i.naturalWidth>=600&&early.id===photoId(b.s);s.append(photo(b,same&&early.i))}
   else s.append(tx(el(b.t==='h'?'h2':b.t==='q'?'blockquote':'p'),b.s))}
  ready=true;choices();scrollTo(0,0)}
 const words=()=>[art.title,art.date&&'Published '+art.date,art.intro,...art.blocks.filter(b=>b.t!=='img').map(b=>b.s)].filter(Boolean).join('\n');
@@ -48,10 +51,10 @@ let ready=false,from='news',phone={state:'checking',on:false};
 const factsOn=()=>phone.on&&phone.state!=='no'&&phone.state!=='checking';
 function choices(){if(ready&&mode==='article')$('gear').hidden=false;$('short').hidden=!ready||!factsOn()}
 function phoneAI(p){phone=p;choices();if(mode==='settings')settings()}
-async function phoneFacts(r){if(mode!=='facts')return;if(r.error){$('out').replaceChildren();$('msg').textContent=W(r.error);$('retry').hidden=false;return}
- let md=(art&&art.title?'# '+art.title+'\n':'')+r.text;
+async function phoneFacts(r){if(mode!=='facts')return;if(r.error){$('facttext').replaceChildren();$('msg').textContent=W(r.error);$('retry').hidden=false;return}
+ let md=r.text;
  if(lang==='cy'&&welsh==='ready'){md=(await Promise.all(md.split('\n').map(async l=>{const m=l.match(/^(\s*(?:[-*•]|#+)?\s*)(.*)$/);return m[2]?m[1]+await toWelsh(m[2]):l}))).join('\n');if(mode!=='facts')return}
- show(md);$('msg').textContent='';$('out').append(el('p',W("Written by your phone's AI. It can get details wrong."),'note'))}
+ show(md);$('msg').textContent='';$('facttext').append(el('p',W("Written by your phone's AI. It can get details wrong."),'note'));$('out').append(...photos().slice(1).map(b=>photo(b)))}
 $('shortgo').onclick=()=>{if(art)tidy(words())};
 function settings(){const r=(on,t,f)=>{const b=el('button',t);b.type='button';b.setAttribute('role','radio');b.setAttribute('aria-checked',on);b.onclick=f;return b};
  $('theme').replaceChildren(...[['phone','Phone'],['light','Light'],['dark','Dark']].map(([k,n])=>r(set.get('theme','phone')===k,W(n),()=>{set.put('theme',k);paint();credit();settings();location.href='walesai://theme/'+k})));
@@ -60,7 +63,9 @@ function settings(){const r=(on,t,f)=>{const b=el('button',t);b.type='button';b.
 $('factson').onchange=e=>{const on=e.target.checked;phone.on=on;location.href='walesai://facts/'+(on?'on':'off');settings()};
 $('gear').onclick=()=>{from=mode;settings();view('settings')};
 function tidy(text){lastText=text;if(location.hash!=='#facts')history.pushState(null,'','#facts');view('facts');
- $('msg').textContent=W('Your phone is reading the story…');$('retry').hidden=true;$('out').replaceChildren(hold(4));location.href='walesai://facts/ask'}
+ $('msg').textContent=W('Your phone is reading the story…');$('retry').hidden=true;
+ // The headline and main photo show at once; the facts go under them, then the story's other photos.
+ const t=el('div');t.id='facttext';t.append(hold(4));$('out').replaceChildren(art&&art.title?tx(el('h1'),art.title):'',...photos().slice(0,1).map(b=>photo(b)),t);location.href='walesai://facts/ask'}
 $('retry').onclick=()=>tidy(lastText);$('back').onclick=()=>goBack();
 // Also called by the phone app's Back button. Says whether there was anything to go back from.
 function goBack(){if(mode==='news')return false;if(mode==='settings'){view(from);return true}history.replaceState(null,'',location.pathname);view(mode==='facts'&&art?'article':'news');return true}
