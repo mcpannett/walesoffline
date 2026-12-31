@@ -1,0 +1,37 @@
+# WalesOffline
+
+A simple Android news reader for personal use. It lists headlines from WalesOnline's published RSS feeds. When you tap one, it shows that article cleanly with its own photos.
+
+**Unofficial.** This project is not made by, linked to or approved by WalesOnline or Reach plc. The articles, photos and names belong to their owners. No articles are included here.
+
+## Install
+You need Android 10 or newer.
+
+1. On your phone, open [Releases](../../releases/latest) and download the `.apk` file.
+2. Open the file. If Android asks, allow your browser to install apps.
+3. Play Protect may say it hasn't seen this app before. Tap **Scan app**.
+4. Open WalesOffline. It asks whether to open WalesOnline links. Tap **Set up**, then **Add link**, tick both boxes and tap **Add**.
+
+If your phone has Google's built-in AI (Gemini Nano), the app also offers **Just the facts**, which shortens a story to a few bullet points on the phone. Other phones don't show it. Everything else works the same.
+
+There is no account and no server. The app connects to WalesOnline for headlines, articles and photos.
+
+## Rules the code keeps
+- Only the RSS feeds are read automatically: the open section, at most every 10 minutes.
+- An article loads only when you tap it, as a normal web page, and it is not saved.
+- A "not a robot" check is always left to you.
+- Just the facts runs on the phone, and only after you turn it on.
+
+## Build it
+Put `sdk.dir=...` in `android/local.properties`, then run `./gradlew assembleRelease` in `android/` with JDK 17.
+
+The build is signed with the debug key of the computer that makes it, so your own build will not install over a downloaded one. Uninstall that first.
+
+## How it works
+- `MainActivity.java`: the app, its links and the story screen.
+- `Feeds.java`: reads the RSS feeds and keeps the last few days of headlines on the phone.
+- `PhoneAi.java`: the phone's own AI, through Google ML Kit.
+- `assets/page/`: the news page. `assets/reader.js`: turns an article page into the clean version, with Mozilla Readability.
+
+## Licences of included work
+Mozilla Readability: Apache 2.0 (`android/app/src/main/assets/Readability-LICENSE.md`). Signika and Open Sans: SIL Open Font Licence (`licences/`).

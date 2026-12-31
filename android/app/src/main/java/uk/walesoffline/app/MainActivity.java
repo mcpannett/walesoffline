@@ -1,0 +1,463 @@
+package uk.walesoffline.app;
+
+import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.graphics.Bitmap;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
+import android.text.SpannableString;
+import android.text.style.TypefaceSpan;
+import android.view.Gravity;
+import android.net.Uri;
+import android.os.Bundle;
+import android.os.SystemClock;
+import android.view.KeyEvent;
+import android.view.View;
+import android.webkit.*;
+import android.widget.*;
+import org.json.JSONObject;
+
+/**
+ * The news list, and one story at a time that the reader tapped, shown as a clean article with its own photos.
+ * The real page loads behind it as in any browser. If it needs the reader (a "not a robot" check) or can't be read,
+ * the page itself comes to the front. The app never opens a story by itself, and saves none.
+ */
+public class MainActivity extends Activity {
+    static final String HOME_HOST = "appassets.androidplatform.net", HOME = "https://" + HOME_HOST + "/",  // Our own page, inside the app
+         NEWS = "www.walesonline.co.uk";
+    static final String NEWS_LINKS = "www.walesonline.co.uk", STORY = ".*-\\d{5,}/?";
+    WebView home, story;
+    LinearLayout storyBox;
+    TextView hint;
+    Button copy;
+    ClipboardManager clip;
+    static final int RED = 0xffd90000;
+    boolean homeReady, waiting, shown;
+    String pending;
+    int reads, opened;
+    boolean front;
+    int lastChars;
+    String reader;
+    PhoneAi ai;
+    Feeds feeds;
+    boolean asking;
+    Uri later;  // A story asked for before the news page was ready
+    boolean fromLink;  // Opened from another app, so Back returns there
+    long began;
+    int same;
+
+    @Override protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        clip = getSystemService(ClipboardManager.class);
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(night() ? 0xff121212 : 0xffffffff);
+        home = new WebView(this);
+        home.setBackgroundColor(0);  // No white or black flash while it loads
+        setUp(home);
+        feeds = new Feeds(getFilesDir());
+        home.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
+                if (HOME_HOST.equals(r.getUrl().getHost())) return false;
+                if ("walesai".equals(r.getUrl().getScheme())) { fromPage(r.getUrl()); return true; }
+                fromLink = false;
+                openStory(r.getUrl());
+                return true;
+            }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                return HOME_HOST.equals(r.getUrl().getHost()) ? ownPage(r.getUrl()) : null;
+            }
+            @Override public void onPageStarted(WebView v, String u, Bitmap i) { homeReady = false; }
+            @Override public void onPageFinished(WebView v, String u) {
+                homeReady = true;
+                if (homeReady && later != null) { Uri u2 = later; later = null; home.evaluateJavascript("openArticle(" + JSONObject.quote(u2.toString()) + ")", null); }
+                home.evaluateJavascript("if(!set.get('theme','')){set.put('theme','" + getPreferences(0).getString("theme", "phone") + "');paint()}", null);  // Kept from version 2.1
+                tellPage();
+                offers();
+                flush();
+            }
+        });
+        // Added after the story below, so the real page loads out of sight behind it.
+
+        storyBox = column();
+        storyBox.addView(header(v -> onBackPressed()));
+        story = new WebView(this);
+        setUp(story);
+        story.setWebViewClient(new WebViewClient() {
+            @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return r.isForMainFrame() && !isNews(r.getUrl()); }
+            @Override public void onPageStarted(WebView v, String u, Bitmap i) { ready(false, shown ? "Page reloaded. Selecting again…" : "Opening story…"); }
+            @Override public void onPageFinished(WebView v, String u) {
+                if (!isNews(Uri.parse(u))) return;
+                if (front) select(u, 300);
+            }
+            @Override public void onPageCommitVisible(WebView v, String u) { if (front) select(u, 1200); }
+            @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
+                if (r.isForMainFrame() && storyBox.getVisibility() == View.VISIBLE) v.post(() -> { reads = 999; bringUp("Couldn't open this story. Go back and try again."); });
+            }
+        });
+        storyBox.addView(story, new LinearLayout.LayoutParams(-1, 0, 1));
+        hint = label("");
+        storyBox.addView(hint);
+        copy = button("Copy story", v -> copyStory());
+        storyBox.addView(copy, barParams());
+        storyBox.setVisibility(View.GONE);
+        root.addView(storyBox);
+        root.addView(home);
+        reader = "(function(){if(window.oldPage)return '';try{" + asset("Readability.js") + "\n" + asset("reader.js") + "\nreturn readStory()}catch(e){return ''}})()";
+        setContentView(root);
+        ai = new PhoneAi(this, this::aiChanged);
+        ai.check();
+        // The copy button in Android's own text menu works too.
+        clip.addPrimaryClipChangedListener(this::takeCopy);
+        home.loadUrl(HOME);
+        if (b == null) handle(getIntent());
+    }
+
+    void setUp(WebView w) {
+        WebSettings s = w.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSupportMultipleWindows(false);
+        s.setGeolocationEnabled(false);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(w, false);
+        w.setFocusableInTouchMode(true);
+    }
+
+    /** Files of our own page come from the app; its headline list comes from Feeds. Runs off the main thread. */
+    android.webkit.WebResourceResponse ownPage(Uri u) {
+        String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
+        java.util.Map<String, String> h = new java.util.HashMap<>();
+        h.put("Content-Security-Policy", "default-src 'self'; img-src 'self' https:; base-uri 'none'");
+        h.put("Cache-Control", "no-store");
+        try {
+            String kind = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "font/woff2";
+            java.io.InputStream in;
+            if (path.equals("/api/items")) {
+                kind = "application/json";
+                in = new java.io.ByteArrayInputStream(feeds.get(u.getQueryParameter("s"), u.getQueryParameter("quick") != null).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } else if (path.matches("/[a-z0-9/-]+\\.(html|js|css|woff2)|/fonts/[a-z0-9-]+\\.woff2")) in = getAssets().open("page" + path);
+            else throw new java.io.FileNotFoundException(path);
+            return new android.webkit.WebResourceResponse(kind, kind.startsWith("font") ? null : "utf-8", 200, "OK", h, in);
+        } catch (java.io.IOException e) {
+            return new android.webkit.WebResourceResponse("text/plain", "utf-8", 404, "Not found", h, new java.io.ByteArrayInputStream(new byte[0]));
+        }
+    }
+
+    static boolean isNews(Uri u) { return u != null && "https".equals(u.getScheme()) && NEWS.equals(u.getHost()) && u.getPort() == -1; }
+
+    void openStory(Uri u) {
+        if (!isNews(u)) return;
+        waiting = shown = front = false;
+        reads = lastChars = same = 0;
+        began = SystemClock.uptimeMillis();
+        story.getSettings().setBlockNetworkImage(true);  // Hidden page: only its words and photo addresses are needed
+        home.bringToFront();
+        if (homeReady) home.evaluateJavascript("openArticle(" + JSONObject.quote(u.toString()) + ")", null);
+        else later = u;  // The story loads meanwhile
+        ready(false, "Opening story…");
+        int me = ++opened;
+        story.postDelayed(() -> read(me), 250);
+        storyBox.setVisibility(View.VISIBLE);
+        story.evaluateJavascript("window.oldPage=1", null);  // So a story still on screen is never read as the new one
+        story.loadUrl(u.toString());
+    }
+
+    /** Reads the open page a few times a second until the article is complete, then shows it and shuts the page. */
+    void read(int me) {
+        if (me != opened || storyBox.getVisibility() != View.VISIBLE) return;
+        reads++;
+        long age = SystemClock.uptimeMillis() - began;
+        if (!homeReady && age < 13000) { again(me); return; }
+        home.evaluateJavascript("mode", m -> {
+            if (me != opened) return;
+            if (!front && homeReady && !"\"article\"".equals(m)) { closeStory(); return; }  // the reader went back
+            if (!isNews(Uri.parse(String.valueOf(story.getUrl())))) { again(me); return; }
+            story.evaluateJavascript("window.oldPage?'loading':document.readyState", state -> story.evaluateJavascript(reader, r -> {
+                if (me != opened) return;
+                try {
+                    String text = new org.json.JSONArray("[" + r + "]").getString(0);
+                    JSONObject o = text.isEmpty() ? new JSONObject() : new JSONObject(text);
+                    int n = o.optInt("chars");
+                    if (o.optBoolean("check")) bringUp("Finish the check above. Your story opens after it.");
+                    else if (n >= 400 && homeReady && (!"\"loading\"".equals(state) || same >= 5)) { showClean(o); return; }
+                    same = n > 0 && n == lastChars ? same + 1 : 0;
+                    lastChars = n;
+                } catch (org.json.JSONException e) { lastChars = 0; }
+                if (age > 13000 && !front) { bringUp("Couldn't tidy this page, so here's the original."); select(story.getUrl(), 100); }
+                again(me);
+            }));
+        });
+    }
+
+    void again(int me) { if (SystemClock.uptimeMillis() - began < 180000 && reads < 999) story.postDelayed(() -> read(me), front ? 900 : 250); }
+
+    void bringUp(String why) {
+        if (!front) { front = true; story.getSettings().setBlockNetworkImage(false); storyBox.bringToFront(); story.requestFocus(); }
+        ready(false, why);
+        copy.setVisibility(factsOn() && !ai.state.equals("no") ? View.VISIBLE : View.GONE);  // Only useful with Just the facts
+    }
+
+    void showClean(JSONObject o) throws org.json.JSONException {
+        android.util.Log.i("fork", "ready in " + (SystemClock.uptimeMillis() - began) + " ms");
+        o.put("force", true);
+        closeStory();
+        home.evaluateJavascript("showArticle(" + o.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")", null);
+    }
+
+    String asset(String name) {
+        try (java.io.InputStream in = getAssets().open(name)) {
+            return new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+        } catch (java.io.IOException e) { throw new IllegalStateException(e); }
+    }
+
+    void closeStory() {
+        opened++;
+        later = null;
+        front = false;
+        home.bringToFront();
+        waiting = false;
+        storyBox.setVisibility(View.GONE);
+        story.stopLoading();
+        story.loadUrl("about:blank");
+        home.requestFocus();
+    }
+
+    /** Runs when the story first shows and again when it has fully loaded, unless a copy is under way. */
+    void select(String u, int delay) {
+        if (!isNews(Uri.parse(u))) return;
+        story.postDelayed(() -> {
+            if (waiting || !front) return;
+            key(KeyEvent.KEYCODE_A);
+            shown = true;
+            ready(true, "Ready to copy");
+        }, delay);
+    }
+
+    void ready(boolean on, String text) { copy.setEnabled(on); copy.setAlpha(on ? 1f : 0.45f); hint.setText(text); }
+
+    void key(int code) {
+        story.requestFocus();
+        long t = SystemClock.uptimeMillis();
+        for (int a : new int[]{KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP})
+            story.dispatchKeyEvent(new KeyEvent(t, t, a, code, 0, KeyEvent.META_CTRL_ON | KeyEvent.META_CTRL_LEFT_ON));
+    }
+
+    void copyStory() {
+        waiting = true;
+        ready(false, "Copying…");
+        key(KeyEvent.KEYCODE_A);  // Selects again in case a touch cleared it
+        story.postDelayed(() -> key(KeyEvent.KEYCODE_C), 250);
+        story.postDelayed(() -> { if (waiting) { waiting = false; ready(true, "Couldn't get this story. If it's on screen, tap Copy again."); } }, 4000);
+    }
+
+    void takeCopy() {
+        if (!front || !hasWindowFocus()) return;
+        ClipData c = clip.getPrimaryClip();
+        CharSequence t = c == null || c.getItemCount() == 0 ? null : c.getItemAt(0).getText();
+        if (t == null || t.toString().trim().length() < 200) return;
+        closeStory();
+        put(t.toString());
+    }
+
+    void put(String text) { pending = text; flush(); }
+
+    void flush() {
+        if (pending == null || !homeReady) return;
+        String js = "(function(t){" + "tidy(t)" + "})(" + JSONObject.quote(pending).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")";
+        pending = null;
+        home.evaluateJavascript(js, null);
+    }
+
+    void handle(Intent i) {
+        if (i == null) return;
+        if (Intent.ACTION_SEND.equals(i.getAction())) {
+            String t = i.getStringExtra(Intent.EXTRA_TEXT);
+            java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://(www\\.)?walesonline\\.co\\.uk/[^\\s\"<>]+").matcher(t == null ? "" : t);
+            if (m.find()) fromOutside(Uri.parse(m.group()));
+            else android.widget.Toast.makeText(this, "No WalesOnline link in that.", android.widget.Toast.LENGTH_LONG).show();
+        } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && i.getData().isHierarchical()) {
+            String u = "walesfork".equals(i.getScheme()) ? i.getData().getQueryParameter("u") : i.getDataString();
+            if (u != null) fromOutside(Uri.parse(u));
+        }
+    }
+
+    /** A link tapped or shared in another app. Stories open here; the site's other pages go to Chrome. */
+    void fromOutside(Uri u) {
+        String host = u.getHost(), path = u.getPath() == null ? "" : u.getPath();
+        if (host == null || !(host.equalsIgnoreCase(NEWS) || ("www." + host).equalsIgnoreCase(NEWS))) return;
+        Uri clean = new Uri.Builder().scheme("https").authority(NEWS).path(path).build();  // Drops tracking codes
+        if (path.matches(STORY)) { fromLink = true; openStory(clean); return; }
+        if (path.length() < 2) return;  // The front page: the news list is already here
+        try { startActivity(new Intent(Intent.ACTION_VIEW, clean).setPackage("com.android.chrome")); }
+        catch (android.content.ActivityNotFoundException e) { fromLink = true; openStory(clean); }
+    }
+
+    /** Android only sends the site's links here after the reader says so once on its own settings screen. */
+    boolean askForLinks() {
+        if (android.os.Build.VERSION.SDK_INT < 31 || getPreferences(0).getBoolean("asked", false)) return false;
+        try {
+            android.content.pm.verify.domain.DomainVerificationUserState s = getSystemService(android.content.pm.verify.domain.DomainVerificationManager.class).getDomainVerificationUserState(getPackageName());
+            Integer on = s == null ? null : s.getHostToStateMap().get(NEWS_LINKS);
+            if (on != null && on != android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_NONE && s.isLinkHandlingAllowed()) return false;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
+        asking = true;
+        new android.app.AlertDialog.Builder(this).setTitle("Open WalesOnline links here?")
+            .setMessage("On the next screen, tap Add link, tick both walesonline.co.uk boxes, then tap Add.")
+            .setPositiveButton("Set up", (d, w) -> { asked(); startActivity(new Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName()))); })
+            .setNegativeButton("Not now", (d, w) -> asked()).setOnDismissListener(d -> asking = false).show();
+        return true;
+    }
+
+    void asked() { getPreferences(0).edit().putBoolean("asked", true).apply(); }
+
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); setIntent(i); handle(i); }
+
+    /** Back closes the story, then the facts or the Paste sheet, and only then leaves the app. */
+    @Override public void onBackPressed() {
+        if (front) { closeStory(); home.evaluateJavascript("goBack()", null); leave(); }
+        else if (homeReady && fromLink) home.evaluateJavascript("mode", m -> { home.evaluateJavascript("goBack()", null); if (!"\"facts\"".equals(m) && !"\"settings\"".equals(m)) leave(); });
+        else if (homeReady) home.evaluateJavascript("goBack()", r -> { if (!"true".equals(r)) super.onBackPressed(); });
+        else super.onBackPressed();
+    }
+
+    /** Back from a story that another app opened returns to that app. */
+    void leave() { if (fromLink) { fromLink = false; moveTaskToBack(true); } }
+
+    /** A phone whose AI was still setting itself up may have it now. */
+    @Override protected void onResume() { super.onResume(); if (ai.state.equals("no")) ai.check(); }
+
+    /** Buttons on our own page that need the phone: walesai://theme/dark, walesai://facts/on, off or ask. */
+    void fromPage(Uri u) {
+        String what = u.getHost(), k = String.valueOf(u.getLastPathSegment());
+        if ("theme".equals(what)) getPreferences(0).edit().putString("theme", k).apply();
+        else if ("facts".equals(what) && "ask".equals(k)) home.evaluateJavascript("lastText", r -> {
+            try { ai.ask(new org.json.JSONArray("[" + r + "]").getString(0), a -> home.evaluateJavascript("phoneFacts(" + js(a) + ")", null)); }
+            catch (org.json.JSONException e) { say("Couldn't read this story. Open it again."); }
+        });
+        else if ("facts".equals(what)) factsOn("on".equals(k));
+    }
+
+    boolean factsOn() { return getPreferences(0).getBoolean("facts", false); }
+
+    void factsOn(boolean on) {
+        getPreferences(0).edit().putBoolean("facts", on).putBoolean("askedAI", true).apply();
+        if (on) ai.prepare();
+        tellPage();
+    }
+
+    void tellPage() {
+        if (!homeReady) return;
+        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ")", null); }
+        catch (org.json.JSONException e) { throw new IllegalStateException(e); }
+    }
+
+    static String js(JSONObject o) { return o.toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029"); }
+
+    /** The phone's AI changed: tell the page, and offer it once if this phone has it. */
+    void aiChanged() {
+        if (isDestroyed()) return;
+        tellPage();
+        if (ai.justReady && factsOn()) { ai.justReady = false; say("Just the facts is ready."); }
+        offers();
+    }
+
+    /** First-time questions, one at a time, never over a story: links first, then the phone's AI. */
+    void offers() {
+        if (!homeReady || asking || !hasWindowFocus() || fromLink || storyBox.getVisibility() == View.VISIBLE) return;
+        if (askForLinks()) return;
+        if (getPreferences(0).getBoolean("askedAI", false) || !(ai.state.equals("can") || ai.state.equals("ready") || ai.state.equals("getting"))) return;
+        asking = true;
+        new android.app.AlertDialog.Builder(this).setTitle("Turn on Just the facts?")
+            .setMessage("Your phone has its own AI that can shorten a story to a few bullet points. It's free, needs no login, and the story stays on your phone." + (ai.state.equals("can") ? "\n\nIt needs a one-off download, so Wi-Fi is best." : ""))
+            .setPositiveButton("Set up", (d, w) -> factsOn(true))
+            .setNegativeButton("Not now", (d, w) -> factsOn(false))
+            .setOnDismissListener(d -> asking = false).show();
+    }
+
+    @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) offers(); }
+
+    @Override protected void onDestroy() { ai.close(); super.onDestroy(); }
+
+    void say(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }
+
+    int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+
+    LinearLayout column() {
+        LinearLayout l = new LinearLayout(this);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setBackgroundColor(night() ? 0xff121212 : 0xffffffff);
+        l.setClickable(true);
+        return l;
+    }
+
+    boolean night() {
+        String t = getPreferences(0).getString("theme", "phone");
+        if (!"phone".equals(t)) return "dark".equals(t);
+        return (getResources().getConfiguration().uiMode & 0x30) == 0x20;
+    }
+
+    TextView label(String s) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(15);
+        t.setGravity(Gravity.CENTER);
+        t.setTextColor(night() ? 0xffb3b3b3 : 0xff595959);
+        t.setPadding(dp(16), dp(10), dp(16), dp(4));
+        return t;
+    }
+
+    /** The same red bar and wordmark as the page, so moving between them feels like one app. */
+    LinearLayout header(View.OnClickListener back) {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setBackgroundColor(RED);
+        bar.setMinimumHeight(dp(56));
+        bar.setPadding(back == null ? dp(16) : dp(4), 0, dp(16), 0);
+        if (back != null) {
+            ImageButton x = new ImageButton(this);
+            x.setImageResource(R.drawable.back);
+            x.setContentDescription("Back to the news");
+            x.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55ffffff), null, null));
+            x.setOnClickListener(back);
+            bar.addView(x, new LinearLayout.LayoutParams(dp(48), dp(48)));
+        }
+        SpannableString name = new SpannableString("WalesOffline");
+        name.setSpan(new TypefaceSpan(getResources().getFont(R.font.signika_700)), 0, 5, 0);
+        name.setSpan(new TypefaceSpan(getResources().getFont(R.font.signika_300)), 5, 12, 0);
+        TextView t = new TextView(this);
+        t.setText(name);
+        t.setTextColor(Color.WHITE);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 27);
+        t.setLetterSpacing(-0.015f);
+        bar.addView(t);
+        return bar;
+    }
+
+    LinearLayout.LayoutParams barParams() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(56));
+        p.setMargins(dp(16), dp(4), dp(16), dp(14));
+        return p;
+    }
+
+    Button button(String s, View.OnClickListener l) {
+        Button x = new Button(this);
+        x.setText(s);
+        x.setAllCaps(false);
+        x.setTextSize(18);
+        x.setTextColor(Color.WHITE);
+        x.setTypeface(Typeface.DEFAULT_BOLD);
+        GradientDrawable red = new GradientDrawable();
+        red.setColor(RED);
+        red.setCornerRadius(dp(8));
+        x.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55000000), red, null));
+        x.setStateListAnimator(null);
+        x.setOnClickListener(l);
+        return x;
+    }
+}
