@@ -13,7 +13,7 @@ You need Android 10 or newer.
 4. Open WalesOffline and choose **English** or **Cymraeg**.
 5. It asks whether to open WalesOnline links. Tap **Set up**, then **Add link**, tick both boxes and tap **Add**. On a Samsung, tap **Supported web addresses** and turn both on. The app comes back by itself when both are on.
 
-If your phone has Google's built-in AI (Gemini Nano), the app also offers **Just the facts**, which shortens a story to a few bullet points on the phone and shows them with the story's photos. Other phones don't show it. Everything else works the same.
+If your phone has Google's built-in AI (Gemini Nano), the app also offers **Just the facts**, which shortens a story to a few bullet points on the phone and shows them with the story's photos. Other phones don't show it. Everything else works the same. The AI can refuse some stories, and the app then says so and shows an error code.
 
 There is no account and no server. The app connects to WalesOnline for headlines, articles and photos, and to GitHub to look for updates. If you choose Welsh, it also downloads a language pack of about 30 MB from Google.
 
@@ -47,7 +47,7 @@ The build is signed with the debug key of the computer that makes it, so your ow
 - `Feeds.java`: reads the RSS feeds and keeps the last few days of headlines on the phone.
 - `Updater.java`: finds and installs new releases. The download must match GitHub's checksum, and Android only accepts it if it has the same signing key.
 - `Welsh.java`: the language choice and the translator, through Google ML Kit.
-- `PhoneAi.java`: the phone's own AI, through Google ML Kit.
+- `PhoneAi.java`: the phone's own AI, through Google ML Kit. It uses the Prompt API first and the Summarization API as a backup.
 - `assets/page/`: the news page. `assets/reader.js`: turns an article page into the clean version, with Mozilla Readability.
 
 ## Credits

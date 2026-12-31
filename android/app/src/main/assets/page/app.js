@@ -13,7 +13,7 @@ function next(){while(running<3&&line.length){const [s,ok]=line.shift();running+
 // Shows news text now, and swaps in the Welsh when it is ready.
 function tx(e,s){if(lang!=='cy'||welsh!=='ready')e.textContent=s;else if(memo.has(s))e.textContent=memo.get(s);else{e.textContent=s;toWelsh(s).then(w=>{if(lang==='cy')e.textContent=w})}return e}
 function words2(){document.documentElement.lang=lang==='cy'?'cy':'en-GB';document.querySelectorAll('[data-w]').forEach(n=>n.textContent=W(n.dataset.w));document.querySelectorAll('[data-label]').forEach(n=>n.setAttribute('aria-label',W(n.dataset.label)));
- document.querySelectorAll('#lang button').forEach(b=>b.setAttribute('aria-checked',b.dataset.l===lang));$('legal').hidden=lang!=='cy';credit()}
+ document.querySelectorAll('#lang button').forEach(b=>b.setAttribute('aria-checked',b.dataset.l===lang));if(lang==='cy')$('short').textContent='Y ffeithiau';$('legal').hidden=lang!=='cy';credit()}
 function credit(){const dark=document.documentElement.dataset.theme==='dark'||!document.documentElement.dataset.theme&&matchMedia('(prefers-color-scheme:dark)').matches,ok=welsh==='ready';$('credit').hidden=lang!=='cy'||mode==='settings'||!welsh;$('badge').hidden=!ok;$('badge').src='google-'+(dark?'dark':'light')+'.png';
  $('credmsg').textContent=W(ok?'It can contain mistakes.':welsh==='failed'?"Couldn't download Welsh. Check your connection, then tap here.":'Getting Welsh ready (about 30 MB). You can carry on reading.');$('credmsg').disabled=welsh!=='failed'}
 // The app says which language is on and whether the Welsh is ready.
@@ -29,7 +29,7 @@ function show(md){const o=$('facttext');o.replaceChildren();let ul=null;for(cons
  ul=null;if(m=s.match(/^#\s+(.*)/))o.append(inline(el('h1'),m[1]));else if(m=s.match(/^#{2,}\s+(.*)/))o.append(inline(el('h3'),m[1]));else o.append(inline(el('p'),s))}}
 const hold=(n,big)=>{const f=document.createDocumentFragment();if(big)f.append(el('div','','ph big'));for(let i=0;i<n;i++)f.append(el('div','','ph l'),el('div','','ph l s'));return f};
 function view(v){if(mode==='news')newsY=scrollY;if(mode==='article')artY=scrollY;mode=v;for(const n of ['news','article','facts','settings'])$(n).hidden=n!==v;$('lang').hidden=v!=='news';credit();
- $('nav').hidden=v!=='news';$('back').hidden=v==='news';$('gear').hidden=v==='settings'||v==='facts'||(v==='article'&&!ready);if(v==='article')choices();scrollTo(0,v==='news'?newsY:v==='article'?artY:0)}
+ $('nav').hidden=v!=='news';$('back').hidden=v==='news';$('gear').hidden=v!=='news';choices();scrollTo(0,v==='news'?newsY:v==='article'?artY:0)}
 // The phone app calls these two: one while the story loads, one with the clean article read from the page the reader opened.
 // The list already knows the headline and photo, so those show at once.
 let early=null;const photoId=u=>(u.match(/article(\d+)\.ece/)||[])[1]||u.split('?')[0];
@@ -49,13 +49,13 @@ const words=()=>[art.title,art.date&&'Published '+art.date,art.intro,...art.bloc
 // The phone's own AI writes the facts. The phone app says what it can do through phoneAI().
 let ready=false,from='news',phone={state:'checking',on:false};
 const factsOn=()=>phone.on&&phone.state!=='no'&&phone.state!=='checking';
-function choices(){if(ready&&mode==='article')$('gear').hidden=false;$('short').hidden=!ready||!factsOn()}
+function choices(){$('short').hidden=mode!=='article'||!ready||!factsOn()}
 function phoneAI(p){phone=p;choices();if(mode==='settings')settings()}
-async function phoneFacts(r){if(mode!=='facts')return;if(r.error){$('facttext').replaceChildren();$('msg').textContent=W(r.error);$('retry').hidden=false;return}
+async function phoneFacts(r){if(mode!=='facts')return;if(r.error){$('facttext').replaceChildren(r.code?el('p',W('Error code: {}',r.code),'note'):'');$('msg').textContent=W(r.error);$('retry').hidden=false;return}
  let md=r.text;
  if(lang==='cy'&&welsh==='ready'){md=(await Promise.all(md.split('\n').map(async l=>{const m=l.match(/^(\s*(?:[-*•]|#+)?\s*)(.*)$/);return m[2]?m[1]+await toWelsh(m[2]):l}))).join('\n');if(mode!=='facts')return}
  show(md);$('msg').textContent='';$('facttext').append(el('p',W("Written by your phone's AI. It can get details wrong."),'note'));$('out').append(...photos().slice(1).map(b=>photo(b)))}
-$('shortgo').onclick=()=>{if(art)tidy(words())};
+$('short').onclick=()=>{if(art)tidy(words())};
 function settings(){const r=(on,t,f)=>{const b=el('button',t);b.type='button';b.setAttribute('role','radio');b.setAttribute('aria-checked',on);b.onclick=f;return b};
  $('theme').replaceChildren(...[['phone','Phone'],['light','Light'],['dark','Dark']].map(([k,n])=>r(set.get('theme','phone')===k,W(n),()=>{set.put('theme',k);paint();credit();settings();location.href='walesai://theme/'+k})));
  $('factson').checked=factsOn();$('factson').disabled=phone.state==='no'||phone.state==='checking';

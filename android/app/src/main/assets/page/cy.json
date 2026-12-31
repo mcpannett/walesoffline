@@ -80,7 +80,12 @@
 "Copying…": "Yn copïo…",
 "Couldn't get this story. If it's on screen, tap Copy again.": "Methwyd cael y stori hon. Os yw ar y sgrin, tapiwch Copïo eto.",
 "This story is too short to shorten.": "Mae'r stori hon yn rhy fyr i'w chrynhoi.",
-"Your phone's AI took too long. Try again.": "Cymerodd AI eich ffôn ormod o amser. Rhowch gynnig arall arni.",
+"Error code: {}": "Cod gwall: {}",
+"Your phone's AI won't shorten this one. It can refuse live pages and some subjects.": "Nid yw AI eich ffôn yn fodlon crynhoi hon. Gall wrthod tudalennau byw a rhai pynciau.",
+"Your phone's AI is busy. Try again in a minute.": "Mae AI eich ffôn yn brysur. Rhowch gynnig arall arni mewn munud.",
+"Your phone has limited its AI for now to save battery. Try again later.": "Mae eich ffôn wedi cyfyngu ar ei AI am y tro i arbed batri. Rhowch gynnig arall arni'n nes ymlaen.",
+"Your phone needs more free space for its AI.": "Mae angen mwy o le gwag ar eich ffôn ar gyfer ei AI.",
+"Your phone's AI needs an update. Update Android AICore in the Play Store.": "Mae angen diweddaru AI eich ffôn. Diweddarwch Android AICore yn y Play Store.",
 "Your phone's AI couldn't do this one. Try again in a moment.": "Ni allai AI eich ffôn wneud hon. Rhowch gynnig arall arni mewn munud.",
 "No answer came back. Try again.": "Ni ddaeth ateb. Rhowch gynnig arall arni.",
 "Your phone's AI is still getting ready. Try again in a few minutes.": "Mae AI eich ffôn yn dal i baratoi. Rhowch gynnig arall arni ymhen ychydig funudau."
