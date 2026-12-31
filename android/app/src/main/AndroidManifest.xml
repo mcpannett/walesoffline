@@ -7,13 +7,17 @@
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
   <application android:label="WalesOffline" android:icon="@mipmap/ic" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/App">
     <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
-    <activity android:name="uk.walesoffline.app.MainActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
-      <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+    <activity android:name="uk.walesoffline.app.NewsActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">
       <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="walesfork" android:host="open"/></intent-filter>
       <!-- the reader turns these on once under "Open by default": Android will not do it by itself for a site we do not own. -->
       <intent-filter><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.DEFAULT"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="http"/><data android:scheme="https"/><data android:host="www.walesonline.co.uk"/><data android:host="walesonline.co.uk"/></intent-filter>
       <intent-filter android:label="WalesOffline"><action android:name="android.intent.action.SEND"/><category android:name="android.intent.category.DEFAULT"/><data android:mimeType="text/plain"/></intent-filter>
     </activity>
+    <!-- The icon on the home screen: one of these is on at a time (Brand.java). MainActivity keeps the name from before 2.8, so updating does not lose it. -->
+    <activity-alias android:name="uk.walesoffline.app.MainActivity" android:targetActivity="uk.walesoffline.app.NewsActivity" android:exported="true" android:enabled="true" android:label="WalesOffline" android:icon="@mipmap/ic"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+    <activity-alias android:name="uk.walesoffline.app.WalesC" android:targetActivity="uk.walesoffline.app.NewsActivity" android:exported="true" android:enabled="false" android:label="WalesOffline" android:icon="@mipmap/ic_c"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+    <activity-alias android:name="uk.walesoffline.app.CymruW" android:targetActivity="uk.walesoffline.app.NewsActivity" android:exported="true" android:enabled="false" android:label="CymruAll-lein" android:icon="@mipmap/ic"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
+    <activity-alias android:name="uk.walesoffline.app.CymruC" android:targetActivity="uk.walesoffline.app.NewsActivity" android:exported="true" android:enabled="false" android:label="CymruAll-lein" android:icon="@mipmap/ic_c"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity-alias>
     <service android:name="uk.walesoffline.app.Updater$Job" android:permission="android.permission.BIND_JOB_SERVICE" android:exported="false"/>
     <receiver android:name="uk.walesoffline.app.Updater$Result" android:exported="false"><intent-filter><action android:name="android.intent.action.MY_PACKAGE_REPLACED"/></intent-filter></receiver>
   </application>

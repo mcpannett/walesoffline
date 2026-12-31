@@ -42,6 +42,9 @@ class Feeds {
     private final Map<String, Long> tried = new HashMap<>();
     private final List<String> failed = new ArrayList<>();
     private final Object net = new Object();
+    /** Sections opened from a red label, by their path. Kept only while the app is open. */
+    private final Map<String, JSONArray> more = new HashMap<>();
+    private final Map<String, Long> moreChecked = new HashMap<>();
 
     Feeds(File dir) {
         store = new File(dir, "headlines.json");
@@ -56,13 +59,18 @@ class Feeds {
 
     /** The whole saved list as JSON, after reading the open section's feed if it is old. */
     String get(String name, boolean quick, boolean pulled) {
-        for (String[] s : SECTIONS) if (s[0].equals(name) && !quick) synchronized (net) {
+        boolean label = name.matches("(/[a-z0-9-]+){1,4}/");
+        for (String[] s : label ? new String[][]{{name, name}} : SECTIONS) if (s[0].equals(name) && !quick) synchronized (net) {
             long now = System.currentTimeMillis() / 1000, last = tried.containsKey(name) ? tried.get(name) : checked.optLong(name);
             if (now - last < (pulled ? 15 : failed.contains(name) ? 30 : EVERY) && now >= last) break;
             tried.put(name, now);
             try {
                 JSONArray fresh = read(s[0], s[1]);
-                synchronized (this) {
+                if (label) synchronized (this) {
+                    more.put(name, merge(fresh, more.containsKey(name) ? more.get(name) : new JSONArray(), now));
+                    moreChecked.put(name, now);
+                    failed.remove(name);
+                } else synchronized (this) {
                     sections.put(name, merge(fresh, sections.getJSONArray(name), now));
                     checked.put(name, now);
                     failed.remove(name);
@@ -74,7 +82,7 @@ class Feeds {
             }
         }
         synchronized (this) {
-            try { return new JSONObject().put("sections", sections).put("checked", checked).put("failed", new JSONArray(failed)).toString(); }
+            try { return new JSONObject().put("sections", sections).put("checked", checked).put("failed", new JSONArray(failed)).putOpt("more", more.get(name)).putOpt("moreAt", moreChecked.get(name)).toString(); }
             catch (JSONException e) { throw new IllegalStateException(e); }
         }
     }
@@ -109,7 +117,7 @@ class Feeds {
                 java.util.Date d = when.parse(item.getOrDefault("pubDate", "").trim(), new java.text.ParsePosition(0));
                 item = null;
                 if (d == null || title.isEmpty() || !link.startsWith(SITE + "/") || (name.equals("What's On") && ADS.matcher(title + " " + summary).find())) continue;
-                found.put(new JSONObject().put("link", link).put("title", title).put("summary", summary).put("cat", cat.isEmpty() ? name : cat)
+                found.put(new JSONObject().put("link", link).put("title", title).put("summary", summary).put("cat", cat.isEmpty() && !name.startsWith("/") ? name : cat)
                     .put("img", img.startsWith("https://") ? img : "").put("time", d.getTime() / 1000));
             }
         }

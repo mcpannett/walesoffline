@@ -1,8 +1,6 @@
 const $=i=>document.getElementById(i),el=(t,s,c)=>{const e=document.createElement(t);if(s)e.textContent=s;if(c)e.className=c;return e};
-let data=null,cur='Headlines',lastText='',newsY=0,artY=0,mode='news',art=null;
+let data=null,cur='Headlines',lastText='',newsY=0,artY=0,mode='news',art=null,upd=null;
 // Settings stay on this phone.
-const set={get:(k,d)=>{try{return localStorage.getItem(k)??d}catch{return d}},put:(k,v)=>{try{localStorage.setItem(k,v)}catch{}}};
-function paint(){const t=set.get('theme','phone');if(t!=='phone')document.documentElement.dataset.theme=t;else delete document.documentElement.dataset.theme}
 paint();
 // English or Welsh. The app's own words come from cy.json; news text is translated on the phone by Google's translator.
 let lang=set.get('lang','en'),welsh='',CY={},memo=new Map();try{memo=new Map(JSON.parse(set.get('memo','[]')))}catch{}
@@ -18,8 +16,14 @@ function credit(){const dark=document.documentElement.dataset.theme==='dark'||!d
  $('credmsg').textContent=W(ok?'It can contain mistakes.':welsh==='failed'?"Couldn't download Welsh. Check your connection, then tap here.":'Getting Welsh ready (about 30 MB). You can carry on reading.');$('credmsg').disabled=welsh!=='failed'}
 // The app says which language is on and whether the Welsh is ready.
 function language(l,state){if(l===lang&&state===welsh)return;lang=l;welsh=state;set.put('lang',l);redraw()}
+// The app's name and logo, as the phone app has them.
+let who={name:false,logo:false,asked:false};
+function brand(b){who=b;const l=$('logo');l.replaceChildren(el('b',b.name?'Cymru':'Wales'),b.name?'All-lein':'Offline');l.classList.toggle('cy',b.name);document.title=l.textContent;if(mode==='settings')settings()}
 function redraw(){words2();if(data){tabs();draw()}if(art&&mode==='article'){const y=scrollY;showArticle(art);scrollTo(0,y)}if(mode==='settings')settings();if(upd)appUpdate(upd)}
-document.querySelectorAll('#lang button').forEach(b=>b.onclick=()=>{if(b.dataset.l!==lang)location.href='walesai://lang/'+b.dataset.l});$('credmsg').onclick=()=>location.href='walesai://lang/cy';
+document.querySelectorAll('#lang button').forEach(b=>b.onclick=()=>{if(b.dataset.l===lang)return;if(b.dataset.l==='cy'&&!who.asked&&!memo.size){$('wname').checked=$('wlogo').checked=false;$('welcome').showModal();return}location.href='walesai://lang/'+b.dataset.l});
+// The first time only: what Welsh involves, and whether to use the Welsh name and logo too.
+$('wno').onclick=()=>$('welcome').close();$('wyes').onclick=()=>{$('welcome').close();location.href='walesai://lang/cy?name='+($('wname').checked?1:0)+'&logo='+($('wlogo').checked?1:0)};
+$('credmsg').onclick=()=>location.href='walesai://lang/cy';
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',()=>credit());
 fetch('/cy.json').then(r=>r.json()).then(j=>{CY=j;if(lang==='cy')redraw()});
 // Everything is added as plain text, so nothing in a headline or a story can run as code.
@@ -28,12 +32,13 @@ function show(md){const o=$('facttext');o.replaceChildren();let ul=null;for(cons
  if(m=s.match(/^[-*•]\s+(.*)/)){if(!ul){ul=el('ul');o.append(ul)}ul.append(inline(el('li'),m[1]));continue}
  ul=null;if(m=s.match(/^#\s+(.*)/))o.append(inline(el('h1'),m[1]));else if(m=s.match(/^#{2,}\s+(.*)/))o.append(inline(el('h3'),m[1]));else o.append(inline(el('p'),s))}}
 const hold=(n,big)=>{const f=document.createDocumentFragment();if(big)f.append(el('div','','ph big'));for(let i=0;i<n;i++)f.append(el('div','','ph l'),el('div','','ph l s'));return f};
-function view(v){if(mode==='news')newsY=scrollY;if(mode==='article')artY=scrollY;mode=v;for(const n of ['news','article','facts','settings'])$(n).hidden=n!==v;$('lang').hidden=v!=='news';credit();
- $('nav').hidden=v!=='news';$('back').hidden=v==='news';$('gear').hidden=v!=='news';choices();scrollTo(0,v==='news'?newsY:v==='article'?artY:0)}
+function view(v){if(mode==='news')newsY=scrollY;if(mode==='article')artY=scrollY;mode=v;for(const n of ['news','article','facts','settings'])$(n).hidden=n!==v;bars();credit();choices();scrollTo(0,v==='news'?newsY:v==='article'?artY:0);offerUpdate()}
+// The tabs and buttons at the top: a section opened from a red label has Back instead.
+function bars(){const top=mode==='news'&&!trail.length;$('lang').hidden=$('nav').hidden=$('gear').hidden=!top;$('back').hidden=top}
 // The phone app calls these two: one while the story loads, one with the clean article read from the page the reader opened.
 // The list already knows the headline and photo, so those show at once.
 let early=null;const photoId=u=>(u.match(/article(\d+)\.ece/)||[])[1]||u.split('?')[0];
-function openArticle(u){art=null;artY=0;early=null;const x=u&&data&&Object.values(data.sections).flat().find(x=>x.link.split(/[?#]/)[0]===u.split(/[?#]/)[0]);
+function openArticle(u){art=null;artY=0;early=null;const x=u&&data&&[...Object.values(data.sections),...Object.values(more)].flat().find(x=>x.link.split(/[?#]/)[0]===u.split(/[?#]/)[0]);
  if(x){const f=el('figure'),i=pic(x);if(i){i.loading='eager';f.append(i);early={id:photoId(x.img),i}}$('story').replaceChildren(tx(el('h1'),x.title),x.summary?tx(el('p','','intro'),x.summary):'',i?f:'',hold(4))}else $('story').replaceChildren(hold(1,true),hold(4));ready=false;$('short').hidden=true;$('amsg').textContent=W('Opening story…');view('article');artY=0;scrollTo(0,0)}
 // A story photo with its caption. It disappears if the photo can't load.
 function photo(b,i){const f=el('figure');if(!i){i=el('img');i.referrerPolicy='no-referrer';i.src=b.s}i.alt=b.cap||'';i.onerror=()=>f.remove();f.append(i);if(b.cap)f.append(tx(el('figcaption'),b.cap));return f}
@@ -59,6 +64,8 @@ async function phoneFacts(r){if(mode!=='facts')return;if(r.error){$('facttext').
 $('short').onclick=()=>{if(art)tidy(words())};
 function settings(){const r=(on,t,f)=>{const b=el('button',t);b.type='button';b.setAttribute('role','radio');b.setAttribute('aria-checked',on);b.onclick=f;return b};
  $('theme').replaceChildren(...[['phone','Phone'],['light','Light'],['dark','Dark']].map(([k,n])=>r(set.get('theme','phone')===k,W(n),()=>{set.put('theme',k);paint();credit();settings();location.href='walesai://theme/'+k})));
+ const pick=(name,logo)=>location.href='walesai://brand/set?name='+(name?1:0)+'&logo='+(logo?1:0),face=c=>{const b=r(who.logo===c,'',()=>pick(who.name,c)),i=el('img');i.src=c?'logo-c.png':'logo-w.png';i.alt=c?'C':'W';b.append(i);return b};
+ $('brand').hidden=lang!=='cy'&&!who.name&&!who.logo;$('bname').replaceChildren(r(!who.name,'WalesOffline',()=>pick(false,who.logo)),r(who.name,'CymruAll-lein',()=>pick(true,who.logo)));$('blogo').replaceChildren(face(false),face(true));
  $('factson').checked=factsOn();$('factson').disabled=phone.state==='no'||phone.state==='checking';
  $('aistate').textContent=phone.state==='getting'?W('Getting ready {}. You can carry on reading.',phone.pct?phone.pct+'%':'').replace(' .','.'):W({checking:'Checking what this phone can do…',no:"This phone doesn't have the built-in AI this needs."}[phone.state]||"Uses your phone's own AI. Free, no login, and stories stay on your phone.")}
 $('factson').onchange=e=>{const on=e.target.checked;phone.on=on;location.href='walesai://facts/'+(on?'on':'off');settings()};
@@ -69,28 +76,36 @@ function tidy(text){lastText=text;if(location.hash!=='#facts')history.pushState(
  const t=el('div');t.id='facttext';t.append(hold(4));$('out').replaceChildren(art&&art.title?tx(el('h1'),art.title):'',...photos().slice(0,1).map(b=>photo(b)),t);location.href='walesai://facts/ask'}
 $('retry').onclick=()=>tidy(lastText);$('back').onclick=()=>goBack();
 // Also called by the phone app's Back button. Says whether there was anything to go back from.
-function goBack(){if(mode==='news')return false;if(mode==='settings'){view(from);return true}history.replaceState(null,'',location.pathname);view(mode==='facts'&&art?'article':'news');return true}
+function goBack(){for(const d of ['welcome','newver'])if($(d).open){$(d).close();return true}if(mode==='news')return leaveLabel();if(mode==='settings'){view(from);return true}history.replaceState(null,'',location.pathname);view(mode==='facts'&&art?'article':'news');return true}
 addEventListener('popstate',()=>view(location.hash==='#facts'?'facts':art?'article':'news'));
 const hm=t=>new Date(t*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),when=t=>(new Date(t*1000).toDateString()===new Date().toDateString()?'':date(new Date(t*1000))+', ')+hm(t);
 function date(d,year){if(lang!=='cy')return d.toLocaleDateString('en-GB',year?{day:'numeric',month:'short',year:'numeric'}:{weekday:'short',day:'numeric',month:'short'});
  const m=d.getDate()+' '+['Ion','Chwe','Maw','Ebr','Mai','Meh','Gorff','Awst','Medi','Hyd','Tach','Rhag'][d.getMonth()];return year?m+' '+d.getFullYear():['Sul','Llun','Maw','Mer','Iau','Gwe','Sad'][d.getDay()]+', '+m}
 function pic(x){if(!x.img)return'';const i=el('img');i.src=x.img;i.alt='';i.loading='lazy';i.referrerPolicy='no-referrer';i.onerror=()=>i.remove();return i}
-function meta(x){const m=el('div','','meta');m.append(tx(el('b'),x.cat),when(x.time));return m}
-function draw(){if(!data)return;const l=data.sections[cur]||[],bad=data.failed.includes(cur);
- $('status').textContent=bad?W("Couldn't refresh this section.")+(data.checked[cur]?' '+W('Last checked {}.',hm(data.checked[cur])):''):l.length?'':W(data.checked[cur]?'No stories here yet.':'Getting the headlines…');
- $('list').replaceChildren(...l.map((x,i)=>{const a=el('a','',i?'row':'lead');a.href=x.link;a.target='_blank';a.rel='noopener noreferrer';
-  if(i){const d=el('div');d.append(tx(el('h2'),x.title),meta(x));a.append(d,pic(x))}else a.append(pic(x),tx(el('h1'),x.title),x.summary?tx(el('p'),x.summary):'',meta(x));return a}));
- if(!l.length&&!data.checked[cur])$('list').replaceChildren(hold(4,true))}
+// The red label under a headline opens that section, from its own feed. Labels that match a tab use the tab's feed; the story's address has the rest.
+const TAB={'Local News':'Local','Rugby News':'Rugby','Football News':'Football'};let trail=[],title='',more={},moreAt={};
+function target(x){const t=TAB[x.cat]||x.cat;if(Object.hasOwn(data.sections,t))return t;const m=x.link.match(/^https:\/\/www\.walesonline\.co\.uk((?:\/[a-z0-9-]+){1,4}\/)[^\/]+$/);return m&&!/\/(gallery|video)\//.test(m[1])?m[1]:''}
+function openLabel(k,name){trail.push({cur,title,y:scrollY});cur=k;title=name;bars();draw();load();scrollTo(0,0)}
+function leaveLabel(){const t=trail.pop();if(!t)return false;cur=t.cur;title=t.title;bars();draw();load();scrollTo(0,t.y);return true}
+function meta(x){const m=el('div','','meta'),k=target(x);if(!x.cat||trail.length&&(k===cur||x.cat===title)){m.append(when(x.time));return m}
+ if(!k||k===cur){m.append(tx(el('b'),x.cat),when(x.time));return m}
+ const b=el('button','','label');b.type='button';b.append(tx(el('b'),x.cat));b.onclick=()=>openLabel(k,x.cat);m.append(b,when(x.time));return m}
+function draw(){if(!data)return;const l=data.sections[cur]||more[cur]||[],bad=data.failed.includes(cur),at=data.checked[cur]||moreAt[cur];
+ $('sect').hidden=!trail.length;$('sect').replaceChildren(tx(el('span'),title));
+ $('status').textContent=bad?W("Couldn't refresh this section.")+(at?' '+W('Last checked {}.',hm(at)):''):l.length?'':W(at?'No stories here yet.':'Getting the headlines…');
+ $('list').replaceChildren(...l.map((x,i)=>{const r=el('div','',i?'row':'lead'),h=el(i?'h2':'h1'),a=tx(el('a'),x.title);a.href=x.link;a.target='_blank';a.rel='noopener noreferrer';h.append(a);
+  if(i){const d=el('div');d.append(h,meta(x));r.append(d,pic(x))}else r.append(pic(x),h,x.summary?tx(el('p'),x.summary):'',meta(x));return r}));
+ if(!l.length&&!at&&!bad)$('list').replaceChildren(hold(4,true))}
 function tabs(){$('nav').replaceChildren(...Object.keys(data.sections).map(n=>{const b=el('button',W(n));if(n===cur)b.setAttribute('aria-current','page');b.onclick=()=>section(n);return b}))}
 function section(n){cur=n;tabs();draw();load();scrollTo(0,0);$('nav').querySelector('[aria-current]').scrollIntoView({inline:'center',block:'nearest'})}
 // Swipe left or right on the news to change section. A mostly up-and-down or slow drag is not a swipe.
 let swipe=null;const N=$('news');
 N.addEventListener('touchstart',e=>{swipe=data&&e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY,Date.now()]:null},{passive:true});
 N.addEventListener('touchcancel',()=>swipe=null);
-N.addEventListener('touchend',e=>{if(!swipe)return;const t=e.changedTouches[0],x=t.clientX-swipe[0],y=Math.abs(t.clientY-swipe[1]),ms=Date.now()-swipe[2];swipe=null;if(mode!=='news'||pulling||Math.abs(x)<60||Math.abs(x)<y*1.8||ms>700)return;
+N.addEventListener('touchend',e=>{if(!swipe)return;const t=e.changedTouches[0],x=t.clientX-swipe[0],y=Math.abs(t.clientY-swipe[1]),ms=Date.now()-swipe[2];swipe=null;if(mode!=='news'||trail.length||pulling||Math.abs(x)<60||Math.abs(x)<y*1.8||ms>700)return;
  const all=Object.keys(data.sections),n=all[all.indexOf(cur)+(x<0?1:-1)];if(!n)return;section(n);const l=$('list');l.className='';void l.offsetWidth;l.className=x<0?'next':'prev'});
 // The app answers /api/items itself: "quick" gives what it saved last time, otherwise it reads that section's feed if it is over 10 minutes old.
-let seen='';async function load(quick,pulled){const n=cur;try{const t=await(await fetch('/api/items?s='+encodeURIComponent(n)+(quick?'&quick=1':pulled?'&pulled=1':''))).text();if(t===seen)return;const first=!data;seen=t;data=JSON.parse(t);if(first)tabs();draw()}
+let seen='';async function load(quick,pulled){const n=cur;try{const t=await(await fetch('/api/items?s='+encodeURIComponent(n)+(quick?'&quick=1':pulled?'&pulled=1':''))).text();if(t===seen)return;const first=!data;seen=t;data=JSON.parse(t);if(data.more){more[n]=data.more;moreAt[n]=data.moreAt}if(first)tabs();draw()}
  catch{seen='';$('status').textContent=W("Couldn't get the headlines. Check your connection.")}}
 // Pull down at the top to refresh: the open section's headlines, or the story on screen.
 let pullFrom=null,pulling=false;const P=$('pull'),spin=P.firstChild,far=70;
@@ -102,11 +117,15 @@ addEventListener('touchmove',e=>{if(!pullFrom)return;const y=e.touches[0].client
 const drop=()=>{if(!pullFrom||P.hidden){pullFrom=null;return}pullFrom=null;const ok=parseFloat(P.style.height)>=far;P.classList.remove('ready');if(ok)refresh();else refreshed()};
 addEventListener('touchend',drop);addEventListener('touchcancel',()=>{if(pullFrom){pullFrom=null;refreshed()}});
 // The phone app tells the page about its own updates.
-let upd=null;function appUpdate(u){upd=u;const work=u.state==='getting'||u.state==='installing',say=u.state==='getting'?W('Downloading {}',u.pct?u.pct+'%':'…'):u.state==='installing'?W('Installing. The app will close for a moment.'):u.state==='failed'?W(u.why):'';
+function appUpdate(u){upd=u;const work=u.state==='getting'||u.state==='installing',say=u.state==='getting'?W('Downloading {}',u.pct?u.pct+'%':'…'):u.state==='installing'?W('Installing. The app will close for a moment.'):u.state==='failed'?W(u.why):'';
  $('upd').hidden=!u.next;$('updmsg').textContent=say||W('Version {} is ready.',u.next);$('updgo').hidden=work;
  $('ver').textContent=W('Version {}',u.now);$('verstate').textContent=say||(u.state==='checking'?W('Checking…'):u.next?W('Version {} is ready.',u.next):u.checked?W('You have the latest version.'):'');
- $('vergo').textContent=W(u.next?'Update':'Check now');$('vergo').hidden=work;$('vergo').disabled=u.state==='checking';$('vergo').onclick=()=>location.href='walesai://update/'+(u.next?'now':'check')}
+ $('vergo').textContent=W(u.next?'Update':'Check now');$('vergo').hidden=work;$('vergo').disabled=u.state==='checking';$('vergo').onclick=()=>location.href='walesai://update/'+(u.next?'now':'check');offerUpdate()}
 $('updgo').onclick=()=>location.href='walesai://update/now';
+// Says so once for each new version, on the news page. After that the bar at the top stays until the update is done.
+function offerUpdate(){const d=$('newver'),v=upd&&upd.next;if(d.open&&(!v||upd.state&&upd.state!=='checking'))d.close();if(!v||upd.state||mode!=='news'||d.open||$('welcome').open||set.get('later','')===v)return;
+ $('nvmsg').textContent=W('Version {} is ready. It takes a few seconds, and your settings are kept.',v);d.showModal()}
+$('newver').onclose=()=>{if(upd&&upd.next)set.put('later',upd.next)};$('nvno').onclick=()=>$('newver').close();$('nvyes').onclick=()=>{$('newver').close();location.href='walesai://update/now'};
 words2();
-if(location.hash==='#facts')history.replaceState(null,'',location.pathname);
+{const h=location.hash;if(h)history.replaceState(null,'',location.pathname);if(h==='#settings')$('gear').onclick()}
 $('list').replaceChildren(hold(4,true));load(true).then(()=>load());setInterval(()=>document.hidden||load(),60000);addEventListener('visibilitychange',()=>document.hidden||load());

@@ -18,23 +18,24 @@ import org.json.JSONObject;
 class Welsh {
     private static JSONObject words;
 
-    /** "", en or cy. Empty until the reader has chosen. */
+    /** "", en or cy. Empty, which means English, until the reader has chosen. */
     static String lang(Context c) { return c.getSharedPreferences("lang", 0).getString("lang", ""); }
 
     static void choose(Context c, String l) { c.getSharedPreferences("lang", 0).edit().putString("lang", l).apply(); }
 
     /** One of the app's own sentences, in the chosen language. */
     static synchronized String t(Context c, String s) {
-        if (!"cy".equals(lang(c))) return s;
+        if (!"cy".equals(lang(c))) return s.replace(Brand.OLD, Brand.name(c));
         if (words == null) try (InputStream in = c.getAssets().open("page/cy.json")) { words = new JSONObject(new String(in.readAllBytes(), StandardCharsets.UTF_8)); }
             catch (IOException | JSONException e) { throw new IllegalStateException(e); }
-        return words.optString(s, s);
+        return words.optString(s, s).replace(Brand.OLD, Brand.name(c));
     }
 
     /** "" (off), getting, ready or failed. */
     volatile String state = "";
     private final Runnable changed;
     private Translator tool;
+    private volatile boolean closed;
 
     Welsh(Runnable changed) { this.changed = changed; }
 
@@ -46,14 +47,14 @@ class Welsh {
         tool.downloadModelIfNeeded(new DownloadConditions.Builder().build()).addOnSuccessListener(v -> set("ready")).addOnFailureListener(e -> { android.util.Log.w("welsh", "download failed", e); set("failed"); });
     }
 
-    private void set(String s) { state = s; changed.run(); }
+    private void set(String s) { if (closed) return; state = s; changed.run(); }
 
     /** Waits for the answer, so never call this on the main thread. */
     String translate(String s) throws IOException {
         if (!state.equals("ready")) throw new IOException("not ready");
         try { return Tasks.await(tool.translate(s), 20, TimeUnit.SECONDS); }
-        catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException e) { throw new IOException(e); }
+        catch (InterruptedException | java.util.concurrent.ExecutionException | java.util.concurrent.TimeoutException | IllegalStateException e) { throw new IOException(e); }
     }
 
-    void close() { if (tool != null) tool.close(); }
+    void close() { closed = true; state = ""; if (tool != null) tool.close(); }
 }

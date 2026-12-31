@@ -27,13 +27,13 @@ import org.json.JSONObject;
  * The real page loads behind it as in any browser. If it needs the reader (a "not a robot" check) or can't be read,
  * the page itself comes to the front. The app never opens a story by itself, and saves none.
  */
-public class MainActivity extends Activity {
+public class NewsActivity extends Activity {
     static final String HOME_HOST = "appassets.androidplatform.net", HOME = "https://" + HOME_HOST + "/",  // Our own page, inside the app
          NEWS = "www.walesonline.co.uk";
     static final String NEWS_LINKS = "www.walesonline.co.uk", STORY = ".*-\\d{5,}/?";
     WebView home, story;
     LinearLayout storyBox;
-    TextView hint;
+    TextView hint, wordmark;
     Button copy;
     ClipboardManager clip;
     static final int RED = 0xffd90000;
@@ -47,12 +47,18 @@ public class MainActivity extends Activity {
     Welsh welsh;
     Feeds feeds;
     boolean asking, wantsUpdate;
+    static boolean rebrand, toSettings;  // Reopening itself for a new name or logo
+    final Runnable tell = this::tellPage;
+    final ClipboardManager.OnPrimaryClipChangedListener copied = this::takeCopy;
     Uri current;  // The story on screen
     boolean again;  // Reloading it, with the old copy still showing
     Uri later;  // A story asked for before the news page was ready
     boolean fromLink;  // Opened from another app, so Back returns there
     long began;
     int same;
+
+    /** Settings keep the file name they had when this class was called MainActivity, up to version 2.7. */
+    @Override public android.content.SharedPreferences getPreferences(int mode) { return getSharedPreferences("uk.walesoffline.app.MainActivity", mode); }
 
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -117,13 +123,15 @@ public class MainActivity extends Activity {
         ai.check();
         welsh = new Welsh(this::tellPage);
         if ("cy".equals(Welsh.lang(this))) welsh.prepare();
-        Updater.changed = this::tellPage;
+        Updater.changed = tell;
         Updater.schedule(this);
         Updater.look(this, false);
         // The copy button in Android's own text menu works too.
-        clip.addPrimaryClipChangedListener(this::takeCopy);
-        home.loadUrl(HOME);
+        clip.addPrimaryClipChangedListener(copied);
+        home.loadUrl(toSettings ? HOME + "#settings" : HOME);
+        toSettings = false;
         if (b == null) handle(getIntent());
+        if (rebrand) { rebrand = false; Brand.show(this); }
     }
 
     void setUp(WebView w) {
@@ -322,18 +330,6 @@ public class MainActivity extends Activity {
 
     String t(String s) { return Welsh.t(this, s); }
 
-    /** The very first question. Someone who had the app before Welsh was added keeps English and has the switch. */
-    boolean askLanguage() {
-        if (!Welsh.lang(this).isEmpty()) return false;
-        if (getPreferences(0).getBoolean("asked", false)) { Welsh.choose(this, "en"); return false; }
-        asking = true;
-        new android.app.AlertDialog.Builder(this).setTitle("Choose your language\nDewiswch eich iaith")
-            .setMessage("You can change it at the top of the front page. Welsh is an automatic translation and needs a one-off download of about 30 MB.\n\nGallwch ei newid ar frig y dudalen flaen. Cyfieithiad awtomatig yw'r Gymraeg, ac mae angen lawrlwytho tua 30 MB unwaith.")
-            .setPositiveButton("Cymraeg", (d, w) -> speak("cy")).setNegativeButton("English", (d, w) -> speak("en"))
-            .setCancelable(false).setOnDismissListener(d -> asking = false).show();
-        return true;
-    }
-
     void speak(String l) {
         Welsh.choose(this, l);
         if ("cy".equals(l)) welsh.prepare();
@@ -350,7 +346,7 @@ public class MainActivity extends Activity {
             @Override public void run() {
                 if (me != watch || isDestroyed() || SystemClock.uptimeMillis() > end) return;
                 if (!done.getAsBoolean()) { home.postDelayed(this, 300); return; }
-                if (!hasWindowFocus()) startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                if (!hasWindowFocus()) startActivity(new Intent(NewsActivity.this, NewsActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
             }
         }, 600);
     }
@@ -421,13 +417,31 @@ public class MainActivity extends Activity {
         String what = u.getHost(), k = String.valueOf(u.getLastPathSegment());
         if ("update".equals(what)) { if ("now".equals(k)) update(); else Updater.look(this, true); }
         else if ("story".equals(what)) { if (current != null) openStory(current, true); }
-        else if ("lang".equals(what)) speak("cy".equals(k) ? "cy" : "en");
+        else if ("lang".equals(what)) {
+            // The first time, the page also says whether to use the Welsh name and logo.
+            if (u.getQueryParameter("name") != null) brand("1".equals(u.getQueryParameter("name")), "1".equals(u.getQueryParameter("logo")), false);
+            if ("cy".equals(k)) getPreferences(0).edit().putBoolean("askedWelsh", true).apply();
+            speak("cy".equals(k) ? "cy" : "en");
+        }
+        else if ("brand".equals(what)) { brand("1".equals(u.getQueryParameter("name")), "1".equals(u.getQueryParameter("logo")), true); }
         else if ("theme".equals(what)) getPreferences(0).edit().putString("theme", k).apply();
         else if ("facts".equals(what) && "ask".equals(k)) home.evaluateJavascript("lastText", r -> {
             try { ai.ask(new org.json.JSONArray("[" + r + "]").getString(0), a -> home.evaluateJavascript("phoneFacts(" + js(a) + ")", null)); }
             catch (org.json.JSONException e) { say("Couldn't read this story. Open it again."); }
         });
         else if ("facts".equals(what)) factsOn("on".equals(k));
+    }
+
+    /**
+     * A new name or logo switches the launcher entry, and Android closes whatever was opened from the old one.
+     * So the app first opens itself again directly, and the new screen does the switch.
+     */
+    void brand(boolean name, boolean logo, boolean fromSettings) {
+        if (!Brand.set(this, name, logo)) return;
+        rebrand = true;
+        toSettings = fromSettings;
+        finishAndRemoveTask();  // Android goes by the entry the whole task was opened from, so it has to be a new one
+        startActivity(new Intent(this, NewsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION));
     }
 
     boolean factsOn() { return getPreferences(0).getBoolean("facts", false); }
@@ -439,8 +453,8 @@ public class MainActivity extends Activity {
     }
 
     void tellPage() {
-        if (!homeReady) return;
-        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
+        if (!homeReady || isDestroyed()) return;
+        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");brand(" + js(new JSONObject().put("name", Brand.welshName(this)).put("logo", Brand.welshLogo(this)).put("asked", "cy".equals(Welsh.lang(this)) || getPreferences(0).getBoolean("askedWelsh", false))) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
         catch (org.json.JSONException e) { throw new IllegalStateException(e); }
     }
 
@@ -454,12 +468,12 @@ public class MainActivity extends Activity {
         offers();
     }
 
-    /** First-time questions, one at a time, never over a story: language, then links, then the phone's AI, then updates. */
+    /** First-time questions, one at a time, never over a story: links, then the phone's AI. */
     void offers() {
         if (!homeReady || asking || !hasWindowFocus() || fromLink || storyBox.getVisibility() == View.VISIBLE) return;
-        if (askLanguage() || askForLinks()) return;
+        if (askForLinks()) return;
         if (ai.state.equals("checking")) return;
-        if (getPreferences(0).getBoolean("askedAI", false) || ai.state.equals("no")) { askForUpdates(); return; }
+        if (getPreferences(0).getBoolean("askedAI", false) || ai.state.equals("no")) return;
         asking = true;
         new android.app.AlertDialog.Builder(this).setTitle(t("Turn on Just the facts?"))
             .setMessage(t("Your phone has its own AI that can shorten a story to a few bullet points. It's free, needs no login, and the story stays on your phone.") + (ai.state.equals("can") ? "\n\n" + t("It needs a one-off download, so Wi-Fi is best.") : ""))
@@ -468,19 +482,18 @@ public class MainActivity extends Activity {
             .setOnDismissListener(d -> asking = false).show();
     }
 
-    void askForUpdates() {
-        if (android.os.Build.VERSION.SDK_INT < 33 || getPreferences(0).getBoolean("askedUpdates", false) || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0) return;
-        asking = true;
-        new android.app.AlertDialog.Builder(this).setTitle(t("Tell you about updates?"))
-            .setMessage(t("WalesOffline can send a notification when there's a new version. Tap it and the app updates."))
-            .setPositiveButton(t("Yes"), (d, w) -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1))
-            .setNegativeButton(t("Not now"), null)
-            .setOnDismissListener(d -> { asking = false; getPreferences(0).edit().putBoolean("askedUpdates", true).apply(); }).show();
-    }
-
     @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) offers(); }
 
-    @Override protected void onDestroy() { Updater.changed = null; ai.close(); welsh.close(); super.onDestroy(); }
+    @Override protected void onDestroy() {
+        if (Updater.changed == tell) Updater.changed = null;
+        clip.removePrimaryClipChangedListener(copied);
+        homeReady = false;
+        // The pages would otherwise carry on out of sight after the app has reopened itself.
+        for (WebView v : new WebView[]{home, story}) { ((android.view.ViewGroup) v.getParent()).removeView(v); v.destroy(); }
+        ai.close();
+        welsh.close();
+        super.onDestroy();
+    }
 
     void say(String s) { android.widget.Toast.makeText(this, t(s), android.widget.Toast.LENGTH_LONG).show(); }
 
@@ -525,16 +538,21 @@ public class MainActivity extends Activity {
             x.setOnClickListener(back);
             bar.addView(x, new LinearLayout.LayoutParams(dp(48), dp(48)));
         }
-        SpannableString name = new SpannableString("WalesOffline");
-        name.setSpan(new TypefaceSpan(getResources().getFont(R.font.signika_700)), 0, 5, 0);
-        name.setSpan(new TypefaceSpan(getResources().getFont(R.font.signika_300)), 5, 12, 0);
-        TextView t = new TextView(this);
-        t.setText(name);
+        TextView t = wordmark = new TextView(this);
+        t.setText(wordmark());
         t.setTextColor(Color.WHITE);
         t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_DIP, 27);
         t.setLetterSpacing(-0.015f);
         bar.addView(t);
         return bar;
+    }
+
+    /** "Wales" and "Cymru" are both five letters, in bold. */
+    SpannableString wordmark() {
+        SpannableString name = new SpannableString(Brand.name(this));
+        name.setSpan(new TypefaceSpan(getResources().getFont(R.font.signika_700)), 0, 5, 0);
+        name.setSpan(new TypefaceSpan(getResources().getFont(R.font.signika_300)), 5, name.length(), 0);
+        return name;
     }
 
     LinearLayout.LayoutParams barParams() {

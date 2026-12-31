@@ -180,7 +180,7 @@ class Updater {
     static void notify(Context c, String title, String text, boolean update) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
         m.createNotificationChannel(new NotificationChannel(CHANNEL, Welsh.t(c, "App updates"), NotificationManager.IMPORTANCE_DEFAULT));
-        Intent open = new Intent(c, MainActivity.class).setAction(update ? "update" : Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        Intent open = new Intent(c, NewsActivity.class).setAction(update ? "update" : Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         m.notify(NOTE, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.update).setColor(0xffd90000).setContentTitle(title).setContentText(text).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, update ? 1 : 2, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
     }
