@@ -18,7 +18,7 @@ There is no account and no server. The app connects to WalesOnline for headlines
 
 Pull down on a section or a story to refresh it.
 
-Links to stories in other apps open in WalesOffline once its web addresses are on. An address typed into Chrome stays in Chrome. To move that page over, tap Chrome's menu, **Share**, then **WalesOffline**.
+Links to stories in other apps open in WalesOffline once its web addresses are on. Facebook opens links inside itself until you tick **Open links in external browser** under its **Settings**, **Media**. If Facebook is on your phone, the app asks once and shows you how. An address typed into Chrome stays in Chrome. To move that page over, tap Chrome's menu, **Share**, then **WalesOffline**.
 
 ## Cymraeg
 The **English | Cymraeg** switch is at the top of the front page. The first time you choose Welsh, you can also change the app's name to **CymruAll-lein** and its logo from W to C. Both are in the settings afterwards. Your phone may move the icon when you do this. Headlines and stories are translated on the phone by Google's translator, so expect mistakes, mostly in headlines. The English original is the correct version.

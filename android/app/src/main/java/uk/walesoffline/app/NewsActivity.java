@@ -46,7 +46,7 @@ public class NewsActivity extends Activity {
     PhoneAi ai;
     Welsh welsh;
     Feeds feeds;
-    boolean asking, wantsUpdate;
+    boolean asking, wantsUpdate, stepsNext;
     static boolean rebrand, toSettings;  // Reopening itself for a new name or logo
     final Runnable tell = this::tellPage;
     final ClipboardManager.OnPrimaryClipChangedListener copied = this::takeCopy;
@@ -312,6 +312,7 @@ public class NewsActivity extends Activity {
             if (m.find()) fromOutside(Uri.parse(m.group()));
             else android.widget.Toast.makeText(this, t("No WalesOnline link in that."), android.widget.Toast.LENGTH_LONG).show();
         } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && i.getData().isHierarchical()) {
+            if (fromFacebook(i)) facebook("asked");  // It already works
             String u = "walesfork".equals(i.getScheme()) ? i.getData().getQueryParameter("u") : i.getDataString();
             if (u != null) fromOutside(Uri.parse(u));
         }
@@ -370,12 +371,44 @@ public class NewsActivity extends Activity {
             Integer on = s == null ? null : s.getHostToStateMap().get(NEWS_LINKS);
             if (on != null && on != android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_NONE && s.isLinkHandlingAllowed()) return false;
         } catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
+        setUpLinks();
+        return true;
+    }
+
+    void setUpLinks() {
         asking = true;
         new android.app.AlertDialog.Builder(this).setTitle(t("Open WalesOnline links here?"))
             .setMessage(t("samsung".equalsIgnoreCase(android.os.Build.MANUFACTURER) ? "On the next screen, tap Supported web addresses and turn on both walesonline.co.uk switches. The app then comes back by itself." : "On the next screen, tap Add link, tick both walesonline.co.uk boxes, then tap Add. The app then comes back by itself."))
             .setPositiveButton(t("Set up"), (d, w) -> { asked(); startActivity(new Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName()))); comeBack(this::linksOn); })
             .setNegativeButton(t("Not now"), (d, w) -> asked()).setOnDismissListener(d -> asking = false).show();
-        return true;
+    }
+
+    static final String FACEBOOK = "com.facebook.katana";
+
+    boolean hasFacebook() {
+        try { return getPackageManager().getApplicationInfo(FACEBOOK, 0).enabled; }
+        catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
+    }
+
+    /** Facebook opens links inside itself until the reader ticks a box in its settings. No app can tick it for them, so the page shows how. */
+    void facebook(String what) {
+        if ("asked".equals(what)) getPreferences(0).edit().putBoolean("askedFacebook", true).apply();
+        else if ("how".equals(what)) {
+            // Without the web addresses, the links would only move to the browser.
+            if (android.os.Build.VERSION.SDK_INT >= 31 && !linksOn()) { stepsNext = true; setUpLinks(); }
+            else home.evaluateJavascript("facebookSteps()", null);
+        } else if ("open".equals(what)) {
+            try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("fb://settings")).setPackage(FACEBOOK).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); }
+            catch (android.content.ActivityNotFoundException | SecurityException e) {
+                Intent app = getPackageManager().getLaunchIntentForPackage(FACEBOOK);
+                if (app != null) startActivity(app); else say("Couldn't open Facebook.");
+            }
+        }
+    }
+
+    boolean fromFacebook(Intent i) {
+        Uri from = getReferrer();
+        return i.getData().getQueryParameter("fbclid") != null || from != null && FACEBOOK.equals(from.getHost());
     }
 
     void asked() { getPreferences(0).edit().putBoolean("asked", true).apply(); }
@@ -416,6 +449,7 @@ public class NewsActivity extends Activity {
     void fromPage(Uri u) {
         String what = u.getHost(), k = String.valueOf(u.getLastPathSegment());
         if ("update".equals(what)) { if ("now".equals(k)) update(); else Updater.look(this, true); }
+        else if ("facebook".equals(what)) facebook(k);
         else if ("story".equals(what)) { if (current != null) openStory(current, true); }
         else if ("lang".equals(what)) {
             // The first time, the page also says whether to use the Welsh name and logo.
@@ -454,7 +488,7 @@ public class NewsActivity extends Activity {
 
     void tellPage() {
         if (!homeReady || isDestroyed()) return;
-        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");brand(" + js(new JSONObject().put("name", Brand.welshName(this)).put("logo", Brand.welshLogo(this)).put("asked", "cy".equals(Welsh.lang(this)) || getPreferences(0).getBoolean("askedWelsh", false))) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
+        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");brand(" + js(new JSONObject().put("name", Brand.welshName(this)).put("logo", Brand.welshLogo(this)).put("facebook", hasFacebook()).put("asked", "cy".equals(Welsh.lang(this)) || getPreferences(0).getBoolean("askedWelsh", false))) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
         catch (org.json.JSONException e) { throw new IllegalStateException(e); }
     }
 
@@ -468,12 +502,16 @@ public class NewsActivity extends Activity {
         offers();
     }
 
-    /** First-time questions, one at a time, never over a story: links, then the phone's AI. */
+    /** First-time questions, one at a time, never over a story: links, then the phone's AI, then Facebook. */
     void offers() {
         if (!homeReady || asking || !hasWindowFocus() || fromLink || storyBox.getVisibility() == View.VISIBLE) return;
+        if (stepsNext && linksOn()) { stepsNext = false; home.evaluateJavascript("facebookSteps()", null); return; }
         if (askForLinks()) return;
         if (ai.state.equals("checking")) return;
-        if (getPreferences(0).getBoolean("askedAI", false) || ai.state.equals("no")) return;
+        if (getPreferences(0).getBoolean("askedAI", false) || ai.state.equals("no")) {
+            if (!getPreferences(0).getBoolean("askedFacebook", false) && hasFacebook() && (android.os.Build.VERSION.SDK_INT < 31 || linksOn())) home.evaluateJavascript("facebookAsk()", null);
+            return;
+        }
         asking = true;
         new android.app.AlertDialog.Builder(this).setTitle(t("Turn on Just the facts?"))
             .setMessage(t("Your phone has its own AI that can shorten a story to a few bullet points. It's free, needs no login, and the story stays on your phone.") + (ai.state.equals("can") ? "\n\n" + t("It needs a one-off download, so Wi-Fi is best.") : ""))

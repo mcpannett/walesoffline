@@ -5,6 +5,8 @@
   <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION"/>
   <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
   <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED"/>
+  <!-- Only to know whether Facebook is on the phone, and to open its settings. -->
+  <queries><package android:name="com.facebook.katana"/></queries>
   <application android:label="WalesOffline" android:icon="@mipmap/ic" android:allowBackup="false" android:usesCleartextTraffic="false" android:theme="@style/App">
     <meta-data android:name="android.webkit.WebView.MetricsOptOut" android:value="true"/>
     <activity android:name="uk.walesoffline.app.NewsActivity" android:exported="true" android:launchMode="singleTask" android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|uiMode">

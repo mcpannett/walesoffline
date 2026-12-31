@@ -66,6 +66,7 @@ function settings(){const r=(on,t,f)=>{const b=el('button',t);b.type='button';b.
  $('theme').replaceChildren(...[['phone','Phone'],['light','Light'],['dark','Dark']].map(([k,n])=>r(set.get('theme','phone')===k,W(n),()=>{set.put('theme',k);paint();credit();settings();location.href='walesai://theme/'+k})));
  const pick=(name,logo)=>location.href='walesai://brand/set?name='+(name?1:0)+'&logo='+(logo?1:0),face=c=>{const b=r(who.logo===c,'',()=>pick(who.name,c)),i=el('img');i.src=c?'logo-c.png':'logo-w.png';i.alt=c?'C':'W';b.append(i);return b};
  $('brand').hidden=lang!=='cy'&&!who.name&&!who.logo;$('bname').replaceChildren(r(!who.name,'WalesOffline',()=>pick(false,who.logo)),r(who.name,'CymruAll-lein',()=>pick(true,who.logo)));$('blogo').replaceChildren(face(false),face(true));
+ $('fb').hidden=!who.facebook;$('fbname').textContent=W('Open them in {}',$('logo').textContent);
  $('factson').checked=factsOn();$('factson').disabled=phone.state==='no'||phone.state==='checking';
  $('aistate').textContent=phone.state==='getting'?W('Getting ready {}. You can carry on reading.',phone.pct?phone.pct+'%':'').replace(' .','.'):W({checking:'Checking what this phone can do…',no:"This phone doesn't have the built-in AI this needs."}[phone.state]||"Uses your phone's own AI. Free, no login, and stories stay on your phone.")}
 $('factson').onchange=e=>{const on=e.target.checked;phone.on=on;location.href='walesai://facts/'+(on?'on':'off');settings()};
@@ -76,7 +77,7 @@ function tidy(text){lastText=text;if(location.hash!=='#facts')history.pushState(
  const t=el('div');t.id='facttext';t.append(hold(4));$('out').replaceChildren(art&&art.title?tx(el('h1'),art.title):'',...photos().slice(0,1).map(b=>photo(b)),t);location.href='walesai://facts/ask'}
 $('retry').onclick=()=>tidy(lastText);$('back').onclick=()=>goBack();
 // Also called by the phone app's Back button. Says whether there was anything to go back from.
-function goBack(){for(const d of ['welcome','newver'])if($(d).open){$(d).close();return true}if(mode==='news')return leaveLabel();if(mode==='settings'){view(from);return true}history.replaceState(null,'',location.pathname);view(mode==='facts'&&art?'article':'news');return true}
+function goBack(){for(const d of DIALOGS)if($(d).open){$(d).close();return true}if(mode==='news')return leaveLabel();if(mode==='settings'){view(from);return true}history.replaceState(null,'',location.pathname);view(mode==='facts'&&art?'article':'news');return true}
 addEventListener('popstate',()=>view(location.hash==='#facts'?'facts':art?'article':'news'));
 const hm=t=>new Date(t*1000).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),when=t=>(new Date(t*1000).toDateString()===new Date().toDateString()?'':date(new Date(t*1000))+', ')+hm(t);
 function date(d,year){if(lang!=='cy')return d.toLocaleDateString('en-GB',year?{day:'numeric',month:'short',year:'numeric'}:{weekday:'short',day:'numeric',month:'short'});
@@ -122,8 +123,14 @@ function appUpdate(u){upd=u;const work=u.state==='getting'||u.state==='installin
  $('ver').textContent=W('Version {}',u.now);$('verstate').textContent=say||(u.state==='checking'?W('Checking…'):u.next?W('Version {} is ready.',u.next):u.checked?W('You have the latest version.'):'');
  $('vergo').textContent=W(u.next?'Update':'Check now');$('vergo').hidden=work;$('vergo').disabled=u.state==='checking';$('vergo').onclick=()=>location.href='walesai://update/'+(u.next?'now':'check');offerUpdate()}
 $('updgo').onclick=()=>location.href='walesai://update/now';
+// Facebook keeps links to itself until a box in its settings is ticked. Asked once; the steps stay in the settings.
+const DIALOGS=['welcome','newver','fbask','fbsteps'];
+function facebookAsk(){if(mode==='news'&&!DIALOGS.some(n=>$(n).open))$('fbask').showModal()}
+function facebookSteps(){$('fbol').replaceChildren(...['Tap **Open Facebook settings** below','Scroll down and tap **Media**','Go to the bottom and tick this box:'].map(s=>{const l=el('li');l.append(inline(el('span'),W(s)));return l}));if(!$('fbsteps').open)$('fbsteps').showModal()}
+$('fbask').onclose=()=>location.href='walesai://facebook/asked';$('fano').onclick=()=>$('fbask').close();$('fayes').onclick=()=>{$('fbask').close();facebookSteps()};
+$('fsno').onclick=()=>$('fbsteps').close();$('fsgo').onclick=()=>location.href='walesai://facebook/open';$('fbhow').onclick=()=>location.href='walesai://facebook/how';
 // Says so once for each new version, on the news page. After that the bar at the top stays until the update is done.
-function offerUpdate(){const d=$('newver'),v=upd&&upd.next;if(d.open&&(!v||upd.state&&upd.state!=='checking'))d.close();if(!v||upd.state||mode!=='news'||d.open||$('welcome').open||set.get('later','')===v)return;
+let told='';function offerUpdate(){const d=$('newver'),v=upd&&upd.next;if(d.open&&(!v||upd.state&&upd.state!=='checking'))d.close();if(!v||upd.state||mode!=='news'||DIALOGS.some(n=>$(n).open)||told===v||set.get('later','')===v)return;told=v;
  $('nvmsg').textContent=W('Version {} is ready. It takes a few seconds, and your settings are kept.',v);d.showModal()}
 $('newver').onclose=()=>{if(upd&&upd.next)set.put('later',upd.next)};$('nvno').onclick=()=>$('newver').close();$('nvyes').onclick=()=>{$('newver').close();location.href='walesai://update/now'};
 words2();
