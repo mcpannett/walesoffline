@@ -33,5 +33,9 @@ The build is signed with the debug key of the computer that makes it, so your ow
 - `PhoneAi.java`: the phone's own AI, through Google ML Kit.
 - `assets/page/`: the news page. `assets/reader.js`: turns an article page into the clean version, with Mozilla Readability.
 
+## Credits
+- Idea, design choices and testing: [mcpannett](https://github.com/mcpannett)
+- Built by Hank, an AI agent running in OpenBot, using [Claude](https://claude.com) (Claude Opus 5.6) by Anthropic
+
 ## Licences of included work
 Mozilla Readability: Apache 2.0 (`android/app/src/main/assets/Readability-LICENSE.md`). Signika and Open Sans: SIL Open Font Licence (`licences/`).
