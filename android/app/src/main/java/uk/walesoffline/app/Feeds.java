@@ -25,7 +25,7 @@ import org.xmlpull.v1.XmlPullParser;
 import org.xmlpull.v1.XmlPullParserException;
 
 /**
- * Headlines from WalesOnline's published RSS feeds. A feed is read only when its section is open, and at most every 10 minutes.
+ * Headlines from WalesOnline's published RSS feeds. A feed is read only when its section is open, at most every 10 minutes, or when the reader pulls down to refresh.
  * Headlines, summaries and picture addresses are saved on the phone. Articles are not.
  */
 class Feeds {
@@ -55,10 +55,10 @@ class Feeds {
     }
 
     /** The whole saved list as JSON, after reading the open section's feed if it is old. */
-    String get(String name, boolean quick) {
+    String get(String name, boolean quick, boolean pulled) {
         for (String[] s : SECTIONS) if (s[0].equals(name) && !quick) synchronized (net) {
             long now = System.currentTimeMillis() / 1000, last = tried.containsKey(name) ? tried.get(name) : checked.optLong(name);
-            if (now - last < (failed.contains(name) ? 30 : EVERY) && now >= last) break;
+            if (now - last < (pulled ? 15 : failed.contains(name) ? 30 : EVERY) && now >= last) break;
             tried.put(name, now);
             try {
                 JSONArray fresh = read(s[0], s[1]);

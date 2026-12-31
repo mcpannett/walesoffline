@@ -34,3 +34,6 @@ a{color:inherit;text-decoration:none}h1,h2{font-family:Signika,sans-serif;font-w
 @media(prefers-reduced-motion:no-preference){.ph{animation:p 1.2s ease-in-out infinite alternate}@keyframes p{to{opacity:.5}}}
 
 .note{font-size:13px;color:var(--meta);margin-top:22px!important}
+#upd{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:60px;border-bottom:1px solid var(--rule);font-weight:600}#upd[hidden]{display:none}
+#updgo,.small{flex:none;min-height:44px;padding:0 18px;border:0;border-radius:8px;background:#d90000;color:#fff;font-weight:700}#updgo[hidden],.small[hidden]{display:none}.small:disabled{opacity:.4}
+html{overscroll-behavior-y:none}#pull{display:flex;align-items:center;justify-content:center;overflow:hidden;height:0;color:var(--meta)}#pull[hidden]{display:none}#pull.ready,#pull.go{color:var(--red)}#pull.go svg{animation:turn .9s linear infinite}@keyframes turn{to{transform:rotate(360deg)}}

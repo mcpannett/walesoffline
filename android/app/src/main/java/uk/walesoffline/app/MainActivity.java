@@ -45,7 +45,9 @@ public class MainActivity extends Activity {
     String reader;
     PhoneAi ai;
     Feeds feeds;
-    boolean asking;
+    boolean asking, wantsUpdate;
+    Uri current;  // The story on screen
+    boolean again;  // Reloading it, with the old copy still showing
     Uri later;  // A story asked for before the news page was ready
     boolean fromLink;  // Opened from another app, so Back returns there
     long began;
@@ -96,7 +98,7 @@ public class MainActivity extends Activity {
             }
             @Override public void onPageCommitVisible(WebView v, String u) { if (front) select(u, 1200); }
             @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) {
-                if (r.isForMainFrame() && storyBox.getVisibility() == View.VISIBLE) v.post(() -> { reads = 999; bringUp("Couldn't open this story. Go back and try again."); });
+                if (r.isForMainFrame() && storyBox.getVisibility() == View.VISIBLE) v.post(() -> { if (again) { notRefreshed(); return; } reads = 999; bringUp("Couldn't open this story. Go back and try again."); });
             }
         });
         storyBox.addView(story, new LinearLayout.LayoutParams(-1, 0, 1));
@@ -111,6 +113,9 @@ public class MainActivity extends Activity {
         setContentView(root);
         ai = new PhoneAi(this, this::aiChanged);
         ai.check();
+        Updater.changed = this::tellPage;
+        Updater.schedule(this);
+        Updater.look(this, false);
         // The copy button in Android's own text menu works too.
         clip.addPrimaryClipChangedListener(this::takeCopy);
         home.loadUrl(HOME);
@@ -140,7 +145,7 @@ public class MainActivity extends Activity {
             java.io.InputStream in;
             if (path.equals("/api/items")) {
                 kind = "application/json";
-                in = new java.io.ByteArrayInputStream(feeds.get(u.getQueryParameter("s"), u.getQueryParameter("quick") != null).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                in = new java.io.ByteArrayInputStream(feeds.get(u.getQueryParameter("s"), u.getQueryParameter("quick") != null, u.getQueryParameter("pulled") != null).getBytes(java.nio.charset.StandardCharsets.UTF_8));
             } else if (path.matches("/[a-z0-9/-]+\\.(html|js|css|woff2)|/fonts/[a-z0-9-]+\\.woff2")) in = getAssets().open("page" + path);
             else throw new java.io.FileNotFoundException(path);
             return new android.webkit.WebResourceResponse(kind, kind.startsWith("font") ? null : "utf-8", 200, "OK", h, in);
@@ -151,21 +156,26 @@ public class MainActivity extends Activity {
 
     static boolean isNews(Uri u) { return u != null && "https".equals(u.getScheme()) && NEWS.equals(u.getHost()) && u.getPort() == -1; }
 
-    void openStory(Uri u) {
+    void openStory(Uri u) { openStory(u, false); }
+
+    void openStory(Uri u, boolean reload) {
         if (!isNews(u)) return;
+        current = u;
+        again = reload;
         waiting = shown = front = false;
         reads = lastChars = same = 0;
         began = SystemClock.uptimeMillis();
         story.getSettings().setBlockNetworkImage(true);  // Hidden page: only its words and photo addresses are needed
         home.bringToFront();
-        if (homeReady) home.evaluateJavascript("openArticle(" + JSONObject.quote(u.toString()) + ")", null);
+        if (reload) { }  // The copy on screen stays until the new one is ready
+        else if (homeReady) home.evaluateJavascript("openArticle(" + JSONObject.quote(u.toString()) + ")", null);
         else later = u;  // The story loads meanwhile
         ready(false, "Opening story…");
         int me = ++opened;
         story.postDelayed(() -> read(me), 250);
         storyBox.setVisibility(View.VISIBLE);
         story.evaluateJavascript("window.oldPage=1", null);  // So a story still on screen is never read as the new one
-        story.loadUrl(u.toString());
+        story.loadUrl(u.toString(), reload ? java.util.Map.of("Cache-Control", "no-cache") : java.util.Map.of());
     }
 
     /** Reads the open page a few times a second until the article is complete, then shows it and shuts the page. */
@@ -189,6 +199,7 @@ public class MainActivity extends Activity {
                     same = n > 0 && n == lastChars ? same + 1 : 0;
                     lastChars = n;
                 } catch (org.json.JSONException e) { lastChars = 0; }
+                if (age > 13000 && again && !front) { notRefreshed(); return; }
                 if (age > 13000 && !front) { bringUp("Couldn't tidy this page, so here's the original."); select(story.getUrl(), 100); }
                 again(me);
             }));
@@ -216,7 +227,10 @@ public class MainActivity extends Activity {
         } catch (java.io.IOException e) { throw new IllegalStateException(e); }
     }
 
+    void notRefreshed() { closeStory(); say("Couldn't refresh this story. Check your connection."); }
+
     void closeStory() {
+        if (again) { again = false; home.evaluateJavascript("refreshed()", null); }
         opened++;
         later = null;
         front = false;
@@ -276,6 +290,7 @@ public class MainActivity extends Activity {
 
     void handle(Intent i) {
         if (i == null) return;
+        if ("update".equals(i.getAction())) { update(); return; }
         if (Intent.ACTION_SEND.equals(i.getAction())) {
             String t = i.getStringExtra(Intent.EXTRA_TEXT);
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://(www\\.)?walesonline\\.co\\.uk/[^\\s\"<>]+").matcher(t == null ? "" : t);
@@ -330,12 +345,30 @@ public class MainActivity extends Activity {
     void leave() { if (fromLink) { fromLink = false; moveTaskToBack(true); } }
 
     /** A phone whose AI was still setting itself up may have it now. */
-    @Override protected void onResume() { super.onResume(); if (ai.state.equals("no")) ai.check(); }
+    @Override protected void onResume() {
+        super.onResume();
+        if (ai.state.equals("no")) ai.check();
+        if (wantsUpdate) { wantsUpdate = false; if (getPackageManager().canRequestPackageInstalls()) Updater.install(this); }
+        Updater.look(this, false);
+    }
+
+    /** Android asks once whether this app may install its own updates. */
+    void update() {
+        if (Updater.next(this).isEmpty()) return;
+        if (getPackageManager().canRequestPackageInstalls()) { Updater.install(this); return; }
+        asking = true;
+        new android.app.AlertDialog.Builder(this).setTitle("Let WalesOffline update itself?")
+            .setMessage("On the next screen, turn on Allow from this source, then come back. The update carries on by itself. You only do this once.")
+            .setPositiveButton("Continue", (d, w) -> { wantsUpdate = true; startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); })
+            .setNegativeButton("Not now", null).setOnDismissListener(d -> asking = false).show();
+    }
 
     /** Buttons on our own page that need the phone: walesai://theme/dark, walesai://facts/on, off or ask. */
     void fromPage(Uri u) {
         String what = u.getHost(), k = String.valueOf(u.getLastPathSegment());
-        if ("theme".equals(what)) getPreferences(0).edit().putString("theme", k).apply();
+        if ("update".equals(what)) { if ("now".equals(k)) update(); else Updater.look(this, true); }
+        else if ("story".equals(what)) { if (current != null) openStory(current, true); }
+        else if ("theme".equals(what)) getPreferences(0).edit().putString("theme", k).apply();
         else if ("facts".equals(what) && "ask".equals(k)) home.evaluateJavascript("lastText", r -> {
             try { ai.ask(new org.json.JSONArray("[" + r + "]").getString(0), a -> home.evaluateJavascript("phoneFacts(" + js(a) + ")", null)); }
             catch (org.json.JSONException e) { say("Couldn't read this story. Open it again."); }
@@ -353,7 +386,7 @@ public class MainActivity extends Activity {
 
     void tellPage() {
         if (!homeReady) return;
-        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ")", null); }
+        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ")", null); }
         catch (org.json.JSONException e) { throw new IllegalStateException(e); }
     }
 
@@ -367,11 +400,12 @@ public class MainActivity extends Activity {
         offers();
     }
 
-    /** First-time questions, one at a time, never over a story: links first, then the phone's AI. */
+    /** First-time questions, one at a time, never over a story: links first, then the phone's AI, then updates. */
     void offers() {
         if (!homeReady || asking || !hasWindowFocus() || fromLink || storyBox.getVisibility() == View.VISIBLE) return;
         if (askForLinks()) return;
-        if (getPreferences(0).getBoolean("askedAI", false) || !(ai.state.equals("can") || ai.state.equals("ready") || ai.state.equals("getting"))) return;
+        if (ai.state.equals("checking")) return;
+        if (getPreferences(0).getBoolean("askedAI", false) || ai.state.equals("no")) { askForUpdates(); return; }
         asking = true;
         new android.app.AlertDialog.Builder(this).setTitle("Turn on Just the facts?")
             .setMessage("Your phone has its own AI that can shorten a story to a few bullet points. It's free, needs no login, and the story stays on your phone." + (ai.state.equals("can") ? "\n\nIt needs a one-off download, so Wi-Fi is best." : ""))
@@ -380,9 +414,19 @@ public class MainActivity extends Activity {
             .setOnDismissListener(d -> asking = false).show();
     }
 
+    void askForUpdates() {
+        if (android.os.Build.VERSION.SDK_INT < 33 || getPreferences(0).getBoolean("askedUpdates", false) || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0) return;
+        asking = true;
+        new android.app.AlertDialog.Builder(this).setTitle("Tell you about updates?")
+            .setMessage("WalesOffline can send a notification when there's a new version. Tap it and the app updates.")
+            .setPositiveButton("Yes", (d, w) -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1))
+            .setNegativeButton("Not now", null)
+            .setOnDismissListener(d -> { asking = false; getPreferences(0).edit().putBoolean("askedUpdates", true).apply(); }).show();
+    }
+
     @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) offers(); }
 
-    @Override protected void onDestroy() { ai.close(); super.onDestroy(); }
+    @Override protected void onDestroy() { Updater.changed = null; ai.close(); super.onDestroy(); }
 
     void say(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }
 

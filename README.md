@@ -14,10 +14,15 @@ You need Android 10 or newer.
 
 If your phone has Google's built-in AI (Gemini Nano), the app also offers **Just the facts**, which shortens a story to a few bullet points on the phone. Other phones don't show it. Everything else works the same.
 
-There is no account and no server. The app connects to WalesOnline for headlines, articles and photos.
+There is no account and no server. The app connects to WalesOnline for headlines, articles and photos, and to GitHub to look for updates.
+
+Pull down on a section or a story to refresh it.
+
+## Updates
+From version 2.3 the app looks for a new release here twice a day and when you open it. It shows a notification and an **Update** button. Tap either one and it downloads and installs the new version. The first time, Android asks you to let the app install updates. Version 2.2 and older need 2.3 installed by hand.
 
 ## Rules the code keeps
-- Only the RSS feeds are read automatically: the open section, at most every 10 minutes.
+- Only the RSS feeds are read automatically: the open section, at most every 10 minutes, or when you pull down.
 - An article loads only when you tap it, as a normal web page, and it is not saved.
 - A "not a robot" check is always left to you.
 - Just the facts runs on the phone, and only after you turn it on.
@@ -30,6 +35,7 @@ The build is signed with the debug key of the computer that makes it, so your ow
 ## How it works
 - `MainActivity.java`: the app, its links and the story screen.
 - `Feeds.java`: reads the RSS feeds and keeps the last few days of headlines on the phone.
+- `Updater.java`: finds and installs new releases. The download must match GitHub's checksum, and Android only accepts it if it has the same signing key.
 - `PhoneAi.java`: the phone's own AI, through Google ML Kit.
 - `assets/page/`: the news page. `assets/reader.js`: turns an article page into the clean version, with Mozilla Readability.
 

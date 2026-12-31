@@ -55,7 +55,22 @@ function draw(){if(!data)return;const l=data.sections[cur]||[],bad=data.failed.i
  if(!l.length&&!data.checked[cur])$('list').replaceChildren(hold(4,true))}
 function tabs(){$('nav').replaceChildren(...Object.keys(data.sections).map(n=>{const b=el('button',n);if(n===cur)b.setAttribute('aria-current','page');b.onclick=()=>{cur=n;tabs();draw();load();scrollTo(0,0);$('nav').querySelector('[aria-current]').scrollIntoView({inline:'center',block:'nearest'})};return b}))}
 // The app answers /api/items itself: "quick" gives what it saved last time, otherwise it reads that section's feed if it is over 10 minutes old.
-let seen='';async function load(quick){const n=cur;try{const t=await(await fetch('/api/items?s='+encodeURIComponent(n)+(quick?'&quick=1':''))).text();if(t===seen)return;const first=!data;seen=t;data=JSON.parse(t);if(first)tabs();draw()}
+let seen='';async function load(quick,pulled){const n=cur;try{const t=await(await fetch('/api/items?s='+encodeURIComponent(n)+(quick?'&quick=1':pulled?'&pulled=1':''))).text();if(t===seen)return;const first=!data;seen=t;data=JSON.parse(t);if(first)tabs();draw()}
  catch{seen='';$('status').textContent="Couldn't get the headlines. Check your connection."}}
+// Pull down at the top to refresh: the open section's headlines, or the story on screen.
+let pullFrom=null,pulling=false;const P=$('pull'),spin=P.firstChild,far=70;
+function refreshed(){pulling=false;P.classList.remove('go');P.style.height='';P.hidden=true;$('amsg').textContent=''}
+function refresh(){pulling=true;P.hidden=false;P.style.height='56px';P.classList.add('go');spin.style.transform='';if(mode==='news'){const t=Date.now();load(false,true).then(()=>setTimeout(refreshed,Math.max(0,500-(Date.now()-t))))}else{$('amsg').textContent='Refreshing story…';location.href='walesai://story/reload'}}
+addEventListener('touchstart',e=>{pullFrom=!pulling&&e.touches.length===1&&scrollY<=0&&(mode==='news'||mode==='article'&&ready)&&!e.target.closest('header')?[e.touches[0].clientX,e.touches[0].clientY]:null},{passive:true});
+addEventListener('touchmove',e=>{if(!pullFrom)return;const y=e.touches[0].clientY-pullFrom[1],x=Math.abs(e.touches[0].clientX-pullFrom[0]);if(P.hidden&&(y<0||x>y)){if(x>10||y<-10)pullFrom=null;return}
+ if(y<10)return;if(e.cancelable)e.preventDefault();const h=Math.min(90,(y-10)*.5);P.hidden=false;P.style.height=h+'px';P.classList.toggle('ready',h>=far);spin.style.transform='rotate('+h*4+'deg)'},{passive:false});
+const drop=()=>{if(!pullFrom||P.hidden){pullFrom=null;return}pullFrom=null;const ok=parseFloat(P.style.height)>=far;P.classList.remove('ready');if(ok)refresh();else refreshed()};
+addEventListener('touchend',drop);addEventListener('touchcancel',()=>{if(pullFrom){pullFrom=null;refreshed()}});
+// The phone app tells the page about its own updates.
+function appUpdate(u){const work=u.state==='getting'||u.state==='installing',say=u.state==='getting'?'Downloading'+(u.pct?' '+u.pct+'%':'…'):u.state==='installing'?'Installing. The app will close for a moment.':u.state==='failed'?u.why:'';
+ $('upd').hidden=!u.next;$('updmsg').textContent=say||'Version '+u.next+' is ready.';$('updgo').hidden=work;
+ $('ver').textContent='Version '+u.now;$('verstate').textContent=say||(u.state==='checking'?'Checking…':u.next?'Version '+u.next+' is ready.':u.checked?'You have the latest version.':'');
+ $('vergo').textContent=u.next?'Update':'Check now';$('vergo').hidden=work;$('vergo').disabled=u.state==='checking';$('vergo').onclick=()=>location.href='walesai://update/'+(u.next?'now':'check')}
+$('updgo').onclick=()=>location.href='walesai://update/now';
 if(location.hash==='#facts')history.replaceState(null,'',location.pathname);
 $('list').replaceChildren(hold(4,true));load(true).then(()=>load());setInterval(()=>document.hidden||load(),60000);addEventListener('visibilitychange',()=>document.hidden||load());

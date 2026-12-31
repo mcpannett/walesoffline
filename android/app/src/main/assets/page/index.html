@@ -2,9 +2,11 @@
 <title>WalesOffline</title><link rel="stylesheet" href="app.css"></head><body>
 <header><div class="bar"><button id="back" class="iconb" aria-label="Back to the news" hidden><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="logo" id="logo"><b>Wales</b>Offline</span><button id="gear" class="iconb" aria-label="Settings"><svg width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.6"/><circle cx="8" cy="17" r="2.6"/></svg></button></div>
 <nav id="nav" aria-label="Sections"></nav></header>
-<main id="news"><p id="status" role="status"></p><div id="list"></div></main>
+<div id="pull" aria-hidden="true" hidden><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.5-5.8M20 3v5h-5"/></svg></div>
+<main id="news"><div id="upd" hidden><span id="updmsg" role="status"></span><button id="updgo">Update</button></div><p id="status" role="status"></p><div id="list"></div></main>
 <main id="article" hidden><p id="amsg" role="status"></p><article id="story"></article><div id="short" hidden><button id="shortgo" class="red">Just the facts</button></div></main>
 <main id="settings" hidden><h1>Settings</h1><h2 id="th">Appearance</h2><div id="theme" class="seg" role="radiogroup" aria-labelledby="th"></div>
-<h2>Just the facts</h2><label class="set"><span>Show the button on stories<small id="aistate" role="status"></small></span><input id="factson" type="checkbox" role="switch"></label></main>
+<h2>Just the facts</h2><label class="set"><span>Show the button on stories<small id="aistate" role="status"></small></span><input id="factson" type="checkbox" role="switch"></label>
+<h2>Updates</h2><div class="set"><span><span id="ver"></span><small id="verstate" role="status"></small></span><button id="vergo" class="small">Check now</button></div></main>
 <main id="facts" hidden><p id="msg" role="status"></p><button id="retry" class="red" hidden>Try again</button><article id="out"></article></main>
 <script src="app.js"></script></body></html>
