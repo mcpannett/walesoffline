@@ -43,6 +43,7 @@ function showArticle(o){if(mode!=='article'&&!(mode==='news'&&o.force))return;if
  const d=new Date(o.date),t=[o.by&&W('By {}',o.by),isNaN(d)?'':date(d,true)+', '+hm(d/1000)].filter(Boolean).join(' · ');if(t)s.append(el('p',t,'by'));
  let ul=null;for(const b of o.blocks){if(b.t==='li'){if(!ul){ul=el('ul');s.append(ul)}ul.append(tx(el('li'),b.s));continue}ul=null;
   if(b.t==='img'){if(!/^https:/.test(b.s))continue;const same=early&&early.i.complete&&early.i.naturalWidth>=600&&early.id===photoId(b.s);s.append(photo(b,same&&early.i))}
+  else if(b.t==='time'){const w=el('div','','when');w.append(el('span',W(b.s.split(' ')[0])+b.s.slice(b.s.split(' ')[0].length),'tag'));if(b.key)w.append(el('b',W('Key event')));if(b.by)w.append(el('span',b.by));s.append(w)}
   else s.append(tx(el(b.t==='h'?'h2':b.t==='q'?'blockquote':'p'),b.s))}
  ready=true;choices();scrollTo(0,0)}
 const words=()=>[art.title,art.date&&'Published '+art.date,art.intro,...art.blocks.filter(b=>b.t!=='img').map(b=>b.s)].filter(Boolean).join('\n');
@@ -80,7 +81,14 @@ function draw(){if(!data)return;const l=data.sections[cur]||[],bad=data.failed.i
  $('list').replaceChildren(...l.map((x,i)=>{const a=el('a','',i?'row':'lead');a.href=x.link;a.target='_blank';a.rel='noopener noreferrer';
   if(i){const d=el('div');d.append(tx(el('h2'),x.title),meta(x));a.append(d,pic(x))}else a.append(pic(x),tx(el('h1'),x.title),x.summary?tx(el('p'),x.summary):'',meta(x));return a}));
  if(!l.length&&!data.checked[cur])$('list').replaceChildren(hold(4,true))}
-function tabs(){$('nav').replaceChildren(...Object.keys(data.sections).map(n=>{const b=el('button',W(n));if(n===cur)b.setAttribute('aria-current','page');b.onclick=()=>{cur=n;tabs();draw();load();scrollTo(0,0);$('nav').querySelector('[aria-current]').scrollIntoView({inline:'center',block:'nearest'})};return b}))}
+function tabs(){$('nav').replaceChildren(...Object.keys(data.sections).map(n=>{const b=el('button',W(n));if(n===cur)b.setAttribute('aria-current','page');b.onclick=()=>section(n);return b}))}
+function section(n){cur=n;tabs();draw();load();scrollTo(0,0);$('nav').querySelector('[aria-current]').scrollIntoView({inline:'center',block:'nearest'})}
+// Swipe left or right on the news to change section. A mostly up-and-down or slow drag is not a swipe.
+let swipe=null;const N=$('news');
+N.addEventListener('touchstart',e=>{swipe=data&&e.touches.length===1?[e.touches[0].clientX,e.touches[0].clientY,Date.now()]:null},{passive:true});
+N.addEventListener('touchcancel',()=>swipe=null);
+N.addEventListener('touchend',e=>{if(!swipe)return;const t=e.changedTouches[0],x=t.clientX-swipe[0],y=Math.abs(t.clientY-swipe[1]),ms=Date.now()-swipe[2];swipe=null;if(mode!=='news'||pulling||Math.abs(x)<60||Math.abs(x)<y*1.8||ms>700)return;
+ const all=Object.keys(data.sections),n=all[all.indexOf(cur)+(x<0?1:-1)];if(!n)return;section(n);const l=$('list');l.className='';void l.offsetWidth;l.className=x<0?'next':'prev'});
 // The app answers /api/items itself: "quick" gives what it saved last time, otherwise it reads that section's feed if it is over 10 minutes old.
 let seen='';async function load(quick,pulled){const n=cur;try{const t=await(await fetch('/api/items?s='+encodeURIComponent(n)+(quick?'&quick=1':pulled?'&pulled=1':''))).text();if(t===seen)return;const first=!data;seen=t;data=JSON.parse(t);if(first)tabs();draw()}
  catch{seen='';$('status').textContent=W("Couldn't get the headlines. Check your connection.")}}

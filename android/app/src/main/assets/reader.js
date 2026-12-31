@@ -39,9 +39,17 @@ function readStory() {
     var parts = [].map.call(c.querySelectorAll('span'), function (x) { return x.querySelector('span') ? '' : clean(x.textContent); }).filter(Boolean), all = clean(c.textContent);
     return parts.length > 1 && parts.join('').replace(/\s/g, '') === all.replace(/\s/g, '') ? parts.join(' ') : all.replace(/(\S)\(Image:/, '$1 (Image:');
   }
+  // Live pages mark each update with a line such as "Today18:02 GMT" or "20:42KEY EVENT", sometimes with the reporter's name.
+  var month = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)', dayName = '(?:(?:Mon|Tue|Tues|Wed|Wednes|Thu|Thur|Thurs|Fri|Sat|Satur|Sun)(?:day)?)';
+  var stamp = new RegExp('^(?:(Today|Yesterday|' + dayName + '|(?:' + dayName + ',? )?(?:\\d{1,2}(?:st|nd|rd|th)? ' + month + '|' + month + ' \\d{1,2})(?:,? \\d{4})?)|\\d+ \\w+ ago)?,? ?((?:[01]\\d|2[0-3]):[0-5]\\d) ?(GMT|BST)?,? ?(?:(KEY EVENT|Key [Ee]vent)|([A-Z][\\p{L}\'\u2019.-]*(?: [A-Z][\\p{L}\'\u2019.-]*){1,3}))?$', 'u');
+  function time(s) {
+    var m = s.length < 90 && s.match(stamp); if (!m) return false;
+    out.push({t: 'time', s: (m[1] ? m[1] + ' ' : '') + m[2] + (m[3] ? ' ' + m[3] : ''), key: !!m[4], by: m[5] || ''}); return true;
+  }
   function text(t, e) {
     var s = clean(e.textContent), mark = s.match(/^STORYPHOTO(\d+)X$/);
     if (mark) { kept[+mark[1]].querySelectorAll('img').forEach(function (i) { img(i, caption(i.closest('figure')) || caption(i.closest('[data-testid^="imageembed"]') || kept[+mark[1]])); }); return; } if (!s || (s.length < 260 && junk.test(s))) return;
+    if (t === 'p' && time(s)) return;
     var links = 0; e.querySelectorAll('a').forEach(function (a) { links += clean(a.textContent).length; });
     if (t === 'li' && links > s.length * .9) return;  // Lists of links to other stories
     out.push({t: t, s: s}); if (t !== 'h') chars += s.length;
@@ -71,6 +79,8 @@ function readStory() {
     document.querySelectorAll('figure').forEach(function (f) { var i = f.querySelector('img'); if (!cap && i && [i.getAttribute('data-src'), i.getAttribute('src')].some(function (u) { return u && key(u) === k; })) cap = caption(f); });
     photo(og.content, cap); if (out.length > n) out.unshift(out.pop());
   }
+  // A time with nothing under it is an update that held only an embed.
+  out = out.filter(function (b, i) { return b.t !== 'time' || out[i + 1] && out[i + 1].t !== 'time'; });
   var by = ld.author ? [].concat(ld.author).map(function (a) { return clean(a && a.name || (typeof a === 'string' ? a : '')); }).filter(Boolean).join(', ') : clean(r.byline);
   var d = document.querySelector('meta[name="description"]'), intro = clean(d && d.content).slice(0, 400);
   // The summary often repeats the opening lines: show it once.
