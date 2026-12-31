@@ -10,13 +10,21 @@ You need Android 10 or newer.
 1. On your phone, open [Releases](../../releases/latest) and download the `.apk` file.
 2. Open the file. If Android asks, allow your browser to install apps.
 3. Play Protect may say it hasn't seen this app before. Tap **Scan app**.
-4. Open WalesOffline. It asks whether to open WalesOnline links. Tap **Set up**, then **Add link**, tick both boxes and tap **Add**.
+4. Open WalesOffline and choose **English** or **Cymraeg**.
+5. It asks whether to open WalesOnline links. Tap **Set up**, then **Add link**, tick both boxes and tap **Add**. On a Samsung, tap **Supported web addresses** and turn both on. The app comes back by itself when both are on.
 
 If your phone has Google's built-in AI (Gemini Nano), the app also offers **Just the facts**, which shortens a story to a few bullet points on the phone. Other phones don't show it. Everything else works the same.
 
-There is no account and no server. The app connects to WalesOnline for headlines, articles and photos, and to GitHub to look for updates.
+There is no account and no server. The app connects to WalesOnline for headlines, articles and photos, and to GitHub to look for updates. If you choose Welsh, it also downloads a language pack of about 30 MB from Google.
 
 Pull down on a section or a story to refresh it.
+
+## Cymraeg
+The **English | Cymraeg** switch is at the top of the front page. Headlines and stories are translated on the phone by Google's translator, so expect mistakes, mostly in headlines. The English original is the correct version.
+
+Translations are powered by Google Translate. Google disclaims all warranties related to the translations, express or implied, including any warranties of accuracy, reliability, and any implied warranties of merchantability, fitness for a particular purpose and noninfringement.
+
+The app's own Welsh wording has not been checked by a Welsh speaker. Corrections are welcome in `assets/page/cy.json`.
 
 ## Updates
 From version 2.3 the app looks for a new release here twice a day and when you open it. It shows a notification and an **Update** button. Tap either one and it downloads and installs the new version. The first time, Android asks you to let the app install updates. Version 2.2 and older need 2.3 installed by hand.
@@ -36,6 +44,7 @@ The build is signed with the debug key of the computer that makes it, so your ow
 - `MainActivity.java`: the app, its links and the story screen.
 - `Feeds.java`: reads the RSS feeds and keeps the last few days of headlines on the phone.
 - `Updater.java`: finds and installs new releases. The download must match GitHub's checksum, and Android only accepts it if it has the same signing key.
+- `Welsh.java`: the language choice and the translator, through Google ML Kit.
 - `PhoneAi.java`: the phone's own AI, through Google ML Kit.
 - `assets/page/`: the news page. `assets/reader.js`: turns an article page into the clean version, with Mozilla Readability.
 

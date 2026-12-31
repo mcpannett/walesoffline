@@ -179,7 +179,7 @@ class Updater {
 
     static void notify(Context c, String title, String text, boolean update) {
         NotificationManager m = c.getSystemService(NotificationManager.class);
-        m.createNotificationChannel(new NotificationChannel(CHANNEL, "App updates", NotificationManager.IMPORTANCE_DEFAULT));
+        m.createNotificationChannel(new NotificationChannel(CHANNEL, Welsh.t(c, "App updates"), NotificationManager.IMPORTANCE_DEFAULT));
         Intent open = new Intent(c, MainActivity.class).setAction(update ? "update" : Intent.ACTION_MAIN).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         m.notify(NOTE, new Notification.Builder(c, CHANNEL).setSmallIcon(R.drawable.update).setColor(0xffd90000).setContentTitle(title).setContentText(text).setAutoCancel(true)
             .setContentIntent(PendingIntent.getActivity(c, update ? 1 : 2, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE)).build());
@@ -193,7 +193,7 @@ class Updater {
                     check(this);
                     String v = next(this);
                     if (!v.isEmpty() && !v.equals(saved(this).getString("told", "")) && getSystemService(NotificationManager.class).areNotificationsEnabled()) {
-                        Updater.notify(this, "WalesOffline " + v + " is ready", "Tap to update.", true);
+                        Updater.notify(this, Welsh.t(this, "WalesOffline {} is ready").replace("{}", v), Welsh.t(this, "Tap to update."), true);
                         saved(this).edit().putString("told", v).apply();
                     }
                 } catch (IOException | JSONException | RuntimeException e) { again = true; }
@@ -209,7 +209,7 @@ class Updater {
         @Override public void onReceive(Context c, Intent i) {
             if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(i.getAction())) {
                 schedule(c);
-                Updater.notify(c, "WalesOffline is up to date", "You now have version " + now(c) + ". Tap to open.", false);
+                Updater.notify(c, Welsh.t(c, "WalesOffline is up to date"), Welsh.t(c, "You now have version {}. Tap to open.").replace("{}", now(c)), false);
                 return;
             }
             if (!RESULT.equals(i.getAction())) return;

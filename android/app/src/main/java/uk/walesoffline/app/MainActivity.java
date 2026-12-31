@@ -44,6 +44,7 @@ public class MainActivity extends Activity {
     int lastChars;
     String reader;
     PhoneAi ai;
+    Welsh welsh;
     Feeds feeds;
     boolean asking, wantsUpdate;
     Uri current;  // The story on screen
@@ -59,6 +60,7 @@ public class MainActivity extends Activity {
         FrameLayout root = new FrameLayout(this);
         root.setBackgroundColor(night() ? 0xff121212 : 0xffffffff);
         home = new WebView(this);
+        home.setVerticalScrollBarEnabled(false);
         home.setBackgroundColor(0);  // No white or black flash while it loads
         setUp(home);
         feeds = new Feeds(getFilesDir());
@@ -113,6 +115,8 @@ public class MainActivity extends Activity {
         setContentView(root);
         ai = new PhoneAi(this, this::aiChanged);
         ai.check();
+        welsh = new Welsh(this::tellPage);
+        if ("cy".equals(Welsh.lang(this))) welsh.prepare();
         Updater.changed = this::tellPage;
         Updater.schedule(this);
         Updater.look(this, false);
@@ -141,14 +145,17 @@ public class MainActivity extends Activity {
         h.put("Content-Security-Policy", "default-src 'self'; img-src 'self' https:; base-uri 'none'");
         h.put("Cache-Control", "no-store");
         try {
-            String kind = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : "font/woff2";
+            String kind = path.endsWith(".html") ? "text/html" : path.endsWith(".js") ? "text/javascript" : path.endsWith(".css") ? "text/css" : path.endsWith(".json") ? "application/json" : path.endsWith(".png") ? "image/png" : "font/woff2";
             java.io.InputStream in;
             if (path.equals("/api/items")) {
                 kind = "application/json";
                 in = new java.io.ByteArrayInputStream(feeds.get(u.getQueryParameter("s"), u.getQueryParameter("quick") != null, u.getQueryParameter("pulled") != null).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            } else if (path.matches("/[a-z0-9/-]+\\.(html|js|css|woff2)|/fonts/[a-z0-9-]+\\.woff2")) in = getAssets().open("page" + path);
+            } else if (path.equals("/api/tr")) {
+                kind = "text/plain";
+                in = new java.io.ByteArrayInputStream(welsh.translate(String.valueOf(u.getQueryParameter("t"))).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            } else if (path.matches("/[a-z0-9/-]+\\.(html|js|css|json|png|woff2)|/fonts/[a-z0-9-]+\\.woff2")) in = getAssets().open("page" + path);
             else throw new java.io.FileNotFoundException(path);
-            return new android.webkit.WebResourceResponse(kind, kind.startsWith("font") ? null : "utf-8", 200, "OK", h, in);
+            return new android.webkit.WebResourceResponse(kind, kind.startsWith("font") || kind.startsWith("image") ? null : "utf-8", 200, "OK", h, in);
         } catch (java.io.IOException e) {
             return new android.webkit.WebResourceResponse("text/plain", "utf-8", 404, "Not found", h, new java.io.ByteArrayInputStream(new byte[0]));
         }
@@ -253,7 +260,7 @@ public class MainActivity extends Activity {
         }, delay);
     }
 
-    void ready(boolean on, String text) { copy.setEnabled(on); copy.setAlpha(on ? 1f : 0.45f); hint.setText(text); }
+    void ready(boolean on, String text) { copy.setEnabled(on); copy.setAlpha(on ? 1f : 0.45f); copy.setText(t("Copy story")); hint.setText(t(text)); }
 
     void key(int code) {
         story.requestFocus();
@@ -295,7 +302,7 @@ public class MainActivity extends Activity {
             String t = i.getStringExtra(Intent.EXTRA_TEXT);
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://(www\\.)?walesonline\\.co\\.uk/[^\\s\"<>]+").matcher(t == null ? "" : t);
             if (m.find()) fromOutside(Uri.parse(m.group()));
-            else android.widget.Toast.makeText(this, "No WalesOnline link in that.", android.widget.Toast.LENGTH_LONG).show();
+            else android.widget.Toast.makeText(this, t("No WalesOnline link in that."), android.widget.Toast.LENGTH_LONG).show();
         } else if (Intent.ACTION_VIEW.equals(i.getAction()) && i.getData() != null && i.getData().isHierarchical()) {
             String u = "walesfork".equals(i.getScheme()) ? i.getData().getQueryParameter("u") : i.getDataString();
             if (u != null) fromOutside(Uri.parse(u));
@@ -313,6 +320,52 @@ public class MainActivity extends Activity {
         catch (android.content.ActivityNotFoundException e) { fromLink = true; openStory(clean); }
     }
 
+    String t(String s) { return Welsh.t(this, s); }
+
+    /** The very first question. Someone who had the app before Welsh was added keeps English and has the switch. */
+    boolean askLanguage() {
+        if (!Welsh.lang(this).isEmpty()) return false;
+        if (getPreferences(0).getBoolean("asked", false)) { Welsh.choose(this, "en"); return false; }
+        asking = true;
+        new android.app.AlertDialog.Builder(this).setTitle("Choose your language\nDewiswch eich iaith")
+            .setMessage("You can change it at the top of the front page. Welsh is an automatic translation and needs a one-off download of about 30 MB.\n\nGallwch ei newid ar frig y dudalen flaen. Cyfieithiad awtomatig yw'r Gymraeg, ac mae angen lawrlwytho tua 30 MB unwaith.")
+            .setPositiveButton("Cymraeg", (d, w) -> speak("cy")).setNegativeButton("English", (d, w) -> speak("en"))
+            .setCancelable(false).setOnDismissListener(d -> asking = false).show();
+        return true;
+    }
+
+    void speak(String l) {
+        Welsh.choose(this, l);
+        if ("cy".equals(l)) welsh.prepare();
+        tellPage();
+    }
+
+    int watch;
+
+    /** Returns from an Android settings screen by itself once the reader has done what was asked there. */
+    void comeBack(java.util.function.BooleanSupplier done) {
+        int me = ++watch;
+        long end = SystemClock.uptimeMillis() + 180000;
+        home.postDelayed(new Runnable() {
+            @Override public void run() {
+                if (me != watch || isDestroyed() || SystemClock.uptimeMillis() > end) return;
+                if (!done.getAsBoolean()) { home.postDelayed(this, 300); return; }
+                if (!hasWindowFocus()) startActivity(new Intent(MainActivity.this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            }
+        }, 600);
+    }
+
+    /** Both of the site's addresses are switched on for this app. */
+    boolean linksOn() {
+        if (android.os.Build.VERSION.SDK_INT < 31) return false;
+        try {
+            android.content.pm.verify.domain.DomainVerificationUserState s = getSystemService(android.content.pm.verify.domain.DomainVerificationManager.class).getDomainVerificationUserState(getPackageName());
+            if (s == null || !s.isLinkHandlingAllowed()) return false;
+            for (int on : s.getHostToStateMap().values()) if (on == android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_NONE) return false;
+            return true;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
+    }
+
     /** Android only sends the site's links here after the reader says so once on its own settings screen. */
     boolean askForLinks() {
         if (android.os.Build.VERSION.SDK_INT < 31 || getPreferences(0).getBoolean("asked", false)) return false;
@@ -322,10 +375,10 @@ public class MainActivity extends Activity {
             if (on != null && on != android.content.pm.verify.domain.DomainVerificationUserState.DOMAIN_STATE_NONE && s.isLinkHandlingAllowed()) return false;
         } catch (android.content.pm.PackageManager.NameNotFoundException e) { return false; }
         asking = true;
-        new android.app.AlertDialog.Builder(this).setTitle("Open WalesOnline links here?")
-            .setMessage("On the next screen, tap Add link, tick both walesonline.co.uk boxes, then tap Add.")
-            .setPositiveButton("Set up", (d, w) -> { asked(); startActivity(new Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName()))); })
-            .setNegativeButton("Not now", (d, w) -> asked()).setOnDismissListener(d -> asking = false).show();
+        new android.app.AlertDialog.Builder(this).setTitle(t("Open WalesOnline links here?"))
+            .setMessage(t("samsung".equalsIgnoreCase(android.os.Build.MANUFACTURER) ? "On the next screen, tap Supported web addresses and turn on both walesonline.co.uk switches. The app then comes back by itself." : "On the next screen, tap Add link, tick both walesonline.co.uk boxes, then tap Add. The app then comes back by itself."))
+            .setPositiveButton(t("Set up"), (d, w) -> { asked(); startActivity(new Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName()))); comeBack(this::linksOn); })
+            .setNegativeButton(t("Not now"), (d, w) -> asked()).setOnDismissListener(d -> asking = false).show();
         return true;
     }
 
@@ -357,10 +410,10 @@ public class MainActivity extends Activity {
         if (Updater.next(this).isEmpty()) return;
         if (getPackageManager().canRequestPackageInstalls()) { Updater.install(this); return; }
         asking = true;
-        new android.app.AlertDialog.Builder(this).setTitle("Let WalesOffline update itself?")
-            .setMessage("On the next screen, turn on Allow from this source, then come back. The update carries on by itself. You only do this once.")
-            .setPositiveButton("Continue", (d, w) -> { wantsUpdate = true; startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); })
-            .setNegativeButton("Not now", null).setOnDismissListener(d -> asking = false).show();
+        new android.app.AlertDialog.Builder(this).setTitle(t("Let WalesOffline update itself?"))
+            .setMessage(t("On the next screen, turn on Allow from this source. The app then comes back and updates. You only do this once."))
+            .setPositiveButton(t("Continue"), (d, w) -> { wantsUpdate = true; startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + getPackageName()))); comeBack(() -> getPackageManager().canRequestPackageInstalls()); })
+            .setNegativeButton(t("Not now"), null).setOnDismissListener(d -> asking = false).show();
     }
 
     /** Buttons on our own page that need the phone: walesai://theme/dark, walesai://facts/on, off or ask. */
@@ -368,6 +421,7 @@ public class MainActivity extends Activity {
         String what = u.getHost(), k = String.valueOf(u.getLastPathSegment());
         if ("update".equals(what)) { if ("now".equals(k)) update(); else Updater.look(this, true); }
         else if ("story".equals(what)) { if (current != null) openStory(current, true); }
+        else if ("lang".equals(what)) speak("cy".equals(k) ? "cy" : "en");
         else if ("theme".equals(what)) getPreferences(0).edit().putString("theme", k).apply();
         else if ("facts".equals(what) && "ask".equals(k)) home.evaluateJavascript("lastText", r -> {
             try { ai.ask(new org.json.JSONArray("[" + r + "]").getString(0), a -> home.evaluateJavascript("phoneFacts(" + js(a) + ")", null)); }
@@ -386,7 +440,7 @@ public class MainActivity extends Activity {
 
     void tellPage() {
         if (!homeReady) return;
-        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ")", null); }
+        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
         catch (org.json.JSONException e) { throw new IllegalStateException(e); }
     }
 
@@ -400,35 +454,35 @@ public class MainActivity extends Activity {
         offers();
     }
 
-    /** First-time questions, one at a time, never over a story: links first, then the phone's AI, then updates. */
+    /** First-time questions, one at a time, never over a story: language, then links, then the phone's AI, then updates. */
     void offers() {
         if (!homeReady || asking || !hasWindowFocus() || fromLink || storyBox.getVisibility() == View.VISIBLE) return;
-        if (askForLinks()) return;
+        if (askLanguage() || askForLinks()) return;
         if (ai.state.equals("checking")) return;
         if (getPreferences(0).getBoolean("askedAI", false) || ai.state.equals("no")) { askForUpdates(); return; }
         asking = true;
-        new android.app.AlertDialog.Builder(this).setTitle("Turn on Just the facts?")
-            .setMessage("Your phone has its own AI that can shorten a story to a few bullet points. It's free, needs no login, and the story stays on your phone." + (ai.state.equals("can") ? "\n\nIt needs a one-off download, so Wi-Fi is best." : ""))
-            .setPositiveButton("Set up", (d, w) -> factsOn(true))
-            .setNegativeButton("Not now", (d, w) -> factsOn(false))
+        new android.app.AlertDialog.Builder(this).setTitle(t("Turn on Just the facts?"))
+            .setMessage(t("Your phone has its own AI that can shorten a story to a few bullet points. It's free, needs no login, and the story stays on your phone.") + (ai.state.equals("can") ? "\n\n" + t("It needs a one-off download, so Wi-Fi is best.") : ""))
+            .setPositiveButton(t("Set up"), (d, w) -> factsOn(true))
+            .setNegativeButton(t("Not now"), (d, w) -> factsOn(false))
             .setOnDismissListener(d -> asking = false).show();
     }
 
     void askForUpdates() {
         if (android.os.Build.VERSION.SDK_INT < 33 || getPreferences(0).getBoolean("askedUpdates", false) || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == 0) return;
         asking = true;
-        new android.app.AlertDialog.Builder(this).setTitle("Tell you about updates?")
-            .setMessage("WalesOffline can send a notification when there's a new version. Tap it and the app updates.")
-            .setPositiveButton("Yes", (d, w) -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1))
-            .setNegativeButton("Not now", null)
+        new android.app.AlertDialog.Builder(this).setTitle(t("Tell you about updates?"))
+            .setMessage(t("WalesOffline can send a notification when there's a new version. Tap it and the app updates."))
+            .setPositiveButton(t("Yes"), (d, w) -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 1))
+            .setNegativeButton(t("Not now"), null)
             .setOnDismissListener(d -> { asking = false; getPreferences(0).edit().putBoolean("askedUpdates", true).apply(); }).show();
     }
 
     @Override public void onWindowFocusChanged(boolean on) { super.onWindowFocusChanged(on); if (on) offers(); }
 
-    @Override protected void onDestroy() { Updater.changed = null; ai.close(); super.onDestroy(); }
+    @Override protected void onDestroy() { Updater.changed = null; ai.close(); welsh.close(); super.onDestroy(); }
 
-    void say(String s) { android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show(); }
+    void say(String s) { android.widget.Toast.makeText(this, t(s), android.widget.Toast.LENGTH_LONG).show(); }
 
     int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
 
@@ -466,7 +520,7 @@ public class MainActivity extends Activity {
         if (back != null) {
             ImageButton x = new ImageButton(this);
             x.setImageResource(R.drawable.back);
-            x.setContentDescription("Back to the news");
+            x.setContentDescription(t("Back to the news"));
             x.setBackground(new RippleDrawable(ColorStateList.valueOf(0x55ffffff), null, null));
             x.setOnClickListener(back);
             bar.addView(x, new LinearLayout.LayoutParams(dp(48), dp(48)));

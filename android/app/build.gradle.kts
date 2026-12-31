@@ -2,10 +2,15 @@ plugins { id("com.android.application") }
 android {
     namespace = "uk.walesoffline.app"
     compileSdk = 35
-    defaultConfig { applicationId = "uk.walesoffline.fork"; minSdk = 29; targetSdk = 35; versionCode = 7; versionName = "2.3" }
+    defaultConfig { applicationId = "uk.walesoffline.fork"; minSdk = 29; targetSdk = 35; versionCode = 8; versionName = "2.4" }
+    // Phones only, and compressed: the translator is large.
+    defaultConfig { ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a") } }
+    packaging { jniLibs { useLegacyPackaging = true } }
     // Signed with this computer's debug key, but not debuggable.
     buildTypes { release { isMinifyEnabled = false; signingConfig = signingConfigs.getByName("debug") } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
 }
-// The phone's built-in AI (Gemini Nano). Text is summarised on the phone.
-dependencies { implementation("com.google.mlkit:genai-summarization:1.0.0-beta1") }
+dependencies {
+    implementation("com.google.mlkit:genai-summarization:1.0.0-beta1")  // The phone's built-in AI (Gemini Nano)
+    implementation("com.google.mlkit:translate:17.0.3")  // English to Welsh, on the phone
+}
