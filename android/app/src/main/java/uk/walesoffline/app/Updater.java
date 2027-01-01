@@ -70,7 +70,14 @@ class Updater {
     static void set(String s, String reason) { state = s; why = reason; MAIN.post(() -> { if (changed != null) changed.run(); }); }
 
     static JSONObject forPage(Context c) throws JSONException {
-        return new JSONObject().put("now", now(c)).put("next", next(c)).put("state", state).put("why", why).put("pct", percent).put("checked", saved(c).getLong("checked", 0));
+        return new JSONObject().put("now", now(c)).put("next", next(c)).put("state", state).put("why", why).put("pct", percent).put("checked", saved(c).getLong("checked", 0))
+            .put("notes", next(c).isEmpty() ? "" : saved(c).getString("notes", "")).put("updated", updated(c));
+    }
+
+    /** Whether this copy replaced an older one, rather than being a first install. */
+    static boolean updated(Context c) {
+        try { PackageInfo p = c.getPackageManager().getPackageInfo(c.getPackageName(), 0); return p.lastUpdateTime > p.firstInstallTime; }
+        catch (PackageManager.NameNotFoundException e) { throw new IllegalStateException(e); }
     }
 
     /** Looks for a new version twice a day, even when the app is closed. */
@@ -104,12 +111,15 @@ class Updater {
         } finally { h.disconnect(); }
         SharedPreferences.Editor e = saved(c).edit().putLong("checked", System.currentTimeMillis());
         JSONArray files = o.getJSONArray("assets");
-        for (int i = 0; i < files.length(); i++) {
+        String body = o.isNull("body") ? "" : o.optString("body", "");
+        // A release has copies of the same file under other names, so GitHub counts updates apart from new downloads.
+        for (String end : new String[]{"/Update-WalesOffline.apk", "/WalesOffline.apk", ".apk"}) for (int i = 0; i < files.length(); i++) {
             JSONObject f = files.getJSONObject(i);
             String url = f.getString("browser_download_url");
-            if (!url.startsWith(FILES) || !url.endsWith(".apk")) continue;
-            e.putString("version", o.getString("tag_name").replaceFirst("^v", "")).putString("url", url).putString("digest", f.optString("digest", "")).putLong("size", f.optLong("size"));
-            break;
+            if (!url.startsWith(FILES) || !url.endsWith(end)) continue;
+            e.putString("version", o.getString("tag_name").replaceFirst("^v", "")).putString("url", url).putString("digest", f.optString("digest", "")).putLong("size", f.optLong("size"))
+                .putString("notes", body.substring(0, Math.min(body.length(), 4000))).apply();  // What changed, for the update question
+            return;
         }
         e.apply();
     }

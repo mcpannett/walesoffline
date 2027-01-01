@@ -69,7 +69,7 @@ public class NewsActivity extends Activity {
         home.setVerticalScrollBarEnabled(false);
         home.setBackgroundColor(0);  // No white or black flash while it loads
         setUp(home);
-        feeds = new Feeds(getFilesDir());
+        feeds = Feeds.of(this);
         home.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 if (HOME_HOST.equals(r.getUrl().getHost())) return false;
@@ -89,6 +89,7 @@ public class NewsActivity extends Activity {
                 tellPage();
                 offers();
                 flush();
+                showRound();
             }
         });
         // Added after the story below, so the real page loads out of sight behind it.
@@ -99,6 +100,11 @@ public class NewsActivity extends Activity {
         setUp(story);
         story.setWebViewClient(new WebViewClient() {
             @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { return r.isForMainFrame() && !isNews(r.getUrl()); }
+            @Override public android.webkit.WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                if (whole || r.isForMainFrame() || needed(r.getUrl())) return null;
+                skipped = true;
+                return new android.webkit.WebResourceResponse("text/plain", "utf-8", 204, "No Content", java.util.Map.of("Access-Control-Allow-Origin", "*"), new java.io.ByteArrayInputStream(new byte[0]));
+            }
             @Override public void onPageStarted(WebView v, String u, Bitmap i) { ready(false, shown ? "Page reloaded. Selecting again…" : "Opening story…"); }
             @Override public void onPageFinished(WebView v, String u) {
                 if (!isNews(Uri.parse(u))) return;
@@ -126,6 +132,8 @@ public class NewsActivity extends Activity {
         Updater.changed = tell;
         Updater.schedule(this);
         Updater.look(this, false);
+        Morning.schedule(this);
+        Widget.schedule(this);
         // The copy button in Android's own text menu works too.
         clip.addPrimaryClipChangedListener(copied);
         home.loadUrl(toSettings ? HOME + "#settings" : HOME);
@@ -171,13 +179,22 @@ public class NewsActivity extends Activity {
 
     static boolean isNews(Uri u) { return u != null && "https".equals(u.getScheme()) && NEWS.equals(u.getHost()) && u.getPort() == -1; }
 
+    volatile boolean whole, skipped;  // Load everything on the story's page; something on it was left out
+
+    /** What a hidden story page needs besides itself: the site's check for robots, and the live scores. The rest is adverts, trackers and the page's own menus. */
+    static boolean needed(Uri u) {
+        String host = String.valueOf(u.getHost()), path = String.valueOf(u.getPath());
+        if (NEWS.equals(host)) return !path.contains("/_next/");
+        return host.endsWith(".awswaf.com") || host.equals("cdn.tickaroo.com") && path.startsWith("/api/v6/ticker/");
+    }
+
     void openStory(Uri u) { openStory(u, false); }
 
     void openStory(Uri u, boolean reload) {
         if (!isNews(u)) return;
         current = u;
         again = reload;
-        waiting = shown = front = false;
+        waiting = shown = front = whole = skipped = false;
         reads = lastChars = same = 0;
         began = SystemClock.uptimeMillis();
         story.getSettings().setBlockNetworkImage(true);  // Hidden page: only its words and photo addresses are needed
@@ -203,28 +220,39 @@ public class NewsActivity extends Activity {
             if (me != opened) return;
             if (!front && homeReady && !"\"article\"".equals(m)) { closeStory(); return; }  // the reader went back
             if (!isNews(Uri.parse(String.valueOf(story.getUrl())))) { again(me); return; }
-            story.evaluateJavascript("window.oldPage?'loading':document.readyState", state -> story.evaluateJavascript(reader, r -> {
+            story.evaluateJavascript("window.oldPage?'loading':document.readyState", state -> {
+              if (me != opened) return;
+              // Reading takes the phone a moment, so wait for the whole page, unless it is slow to end.
+              if ("\"loading\"".equals(state) && age < 3000) { again(me); return; }
+              story.evaluateJavascript(reader, r -> {
                 if (me != opened) return;
                 try {
                     String text = new org.json.JSONArray("[" + r + "]").getString(0);
                     JSONObject o = text.isEmpty() ? new JSONObject() : new JSONObject(text);
                     int n = o.optInt("chars");
                     if (o.optBoolean("check")) bringUp("Finish the check above. Your story opens after it.");
-                    else if (n >= 400 && homeReady && (!"\"loading\"".equals(state) || same >= 5)) { showClean(o); return; }
+                    else if (n >= 400 && homeReady && (!"\"loading\"".equals(state) || same >= 10)) { showClean(o); return; }
                     same = n > 0 && n == lastChars ? same + 1 : 0;
                     lastChars = n;
                 } catch (org.json.JSONException e) { lastChars = 0; }
                 if (age > 13000 && again && !front) { notRefreshed(); return; }
                 if (age > 13000 && !front) { bringUp("Couldn't tidy this page, so here's the original."); select(story.getUrl(), 100); }
                 again(me);
-            }));
+              });
+            });
         });
     }
 
-    void again(int me) { if (SystemClock.uptimeMillis() - began < 180000 && reads < 999) story.postDelayed(() -> read(me), front ? 900 : 250); }
+    void again(int me) { if (SystemClock.uptimeMillis() - began < 180000 && reads < 999) story.postDelayed(() -> read(me), front ? 900 : 120); }
 
     void bringUp(String why) {
-        if (!front) { front = true; story.getSettings().setBlockNetworkImage(false); storyBox.bringToFront(); story.requestFocus(); }
+        if (!front) {
+            front = whole = true;
+            story.getSettings().setBlockNetworkImage(false);
+            if (skipped && reads < 999) { skipped = false; story.evaluateJavascript("window.oldPage=1", null); story.reload(); }  // Now with everything
+            storyBox.bringToFront();
+            story.requestFocus();
+        }
         ready(false, why);
         copy.setVisibility(factsOn() && !ai.state.equals("no") ? View.VISIBLE : View.GONE);  // Only useful with Just the facts
     }
@@ -306,6 +334,7 @@ public class NewsActivity extends Activity {
     void handle(Intent i) {
         if (i == null) return;
         if ("update".equals(i.getAction())) { update(); return; }
+        if ("roundup".equals(i.getAction())) { round = i.getStringExtra("stories"); fromLink = false; closeStory(); showRound(); return; }
         if (Intent.ACTION_SEND.equals(i.getAction())) {
             String t = i.getStringExtra(Intent.EXTRA_TEXT);
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("https?://(www\\.)?walesonline\\.co\\.uk(/[^\\s\"<>]*)?").matcher(t == null ? "" : t);
@@ -316,6 +345,60 @@ public class NewsActivity extends Activity {
             String u = "walesfork".equals(i.getScheme()) ? i.getData().getQueryParameter("u") : i.getDataString();
             if (u != null) fromOutside(Uri.parse(u));
         }
+    }
+
+    String round;  // The stories of a round-up that was tapped, until the page can show them
+
+    void showRound() {
+        if (round == null || !homeReady) return;
+        try { home.evaluateJavascript("showRound(" + new org.json.JSONArray(round).toString().replace("\u2028", "\\u2028").replace("\u2029", "\\u2029") + ")", null); }
+        catch (org.json.JSONException e) { android.util.Log.w("morning", "bad round-up", e); }
+        round = null;
+    }
+
+    /** The round-up's switch and time. Android 13 and newer ask the reader before an app may show notifications. */
+    void morning(String what) {
+        if ("time".equals(what)) {
+            int t = Morning.time(this);
+            new android.app.TimePickerDialog(this, (v, h, m) -> { Morning.time(this, h * 60 + m); tellPage(); }, t / 60, t % 60, android.text.format.DateFormat.is24HourFormat(this)).show();
+            return;
+        }
+        boolean on = "on".equals(what);
+        if (on && !Morning.allowed(this)) {
+            if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+            else notifySettings();
+            return;
+        }
+        Morning.on(this, on);
+        tellPage();
+    }
+
+    @Override public void onRequestPermissionsResult(int code, String[] names, int[] given) {
+        if (code != 1 || given.length == 0) { tellPage(); return; }
+        if (given[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) morning("on");
+        // After two refusals Android stops asking, so its own settings are the only way left.
+        else if (!shouldShowRequestPermissionRationale(names[0])) notifySettings();
+        else { say("The round-up needs notifications. Turn it on again to allow them."); tellPage(); }
+    }
+
+    boolean wantsMorning;  // Turned on, but waiting for the reader to allow notifications in Android's settings
+
+    void notifySettings() {
+        asking = true;
+        new android.app.AlertDialog.Builder(this).setTitle(t("Allow notifications?")).setMessage(t("The morning round-up is a notification, and they are off for this app. Turn them on in the next screen, then come back."))
+            .setPositiveButton(t("Continue"), (d, w) -> { wantsMorning = true; startActivity(new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())); })
+            .setNegativeButton(t("Not now"), null).setOnDismissListener(d -> { asking = false; tellPage(); }).show();
+    }
+
+    /** The reader's own area: its tab, the round-up and the widget all follow it. */
+    void area(String name) {
+        getPreferences(0).edit().putBoolean("askedArea", true).apply();
+        if (name != null) {
+            Feeds.area(this, name);
+            home.evaluateJavascript("areaSet()", null);
+            Widget.refresh(this);
+        }
+        home.postDelayed(this::offers, 400);
     }
 
     /** A link tapped or shared in another app. Stories open here; the site's other pages go to Chrome. */
@@ -431,7 +514,16 @@ public class NewsActivity extends Activity {
         super.onResume();
         if (ai.state.equals("no")) ai.check();
         if (wantsUpdate) { wantsUpdate = false; if (getPackageManager().canRequestPackageInstalls()) Updater.install(this); }
+        if (wantsMorning) { wantsMorning = false; if (Morning.allowed(this)) morning("on"); }
+        tellPage();  // Notifications may have been switched off meanwhile
         Updater.look(this, false);
+    }
+
+    /** The widget then shows what was just read here. */
+    @Override protected void onStop() {
+        super.onStop();
+        android.content.Context c = getApplicationContext();
+        new Thread(() -> Widget.draw(c)).start();
     }
 
     /** Android asks once whether this app may install its own updates. */
@@ -450,6 +542,9 @@ public class NewsActivity extends Activity {
         String what = u.getHost(), k = String.valueOf(u.getLastPathSegment());
         if ("update".equals(what)) { if ("now".equals(k)) update(); else Updater.look(this, true); }
         else if ("facebook".equals(what)) facebook(k);
+        else if ("news".equals(what)) offers();  // "What's new" was closed
+        else if ("area".equals(what)) area(u.getQueryParameter("name"));
+        else if ("morning".equals(what)) morning(k);
         else if ("story".equals(what)) { if (current != null) openStory(current, true); }
         else if ("lang".equals(what)) {
             // The first time, the page also says whether to use the Welsh name and logo.
@@ -488,7 +583,12 @@ public class NewsActivity extends Activity {
 
     void tellPage() {
         if (!homeReady || isDestroyed()) return;
-        try { home.evaluateJavascript("phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");brand(" + js(new JSONObject().put("name", Brand.welshName(this)).put("logo", Brand.welshLogo(this)).put("facebook", hasFacebook()).put("asked", "cy".equals(Welsh.lang(this)) || getPreferences(0).getBoolean("askedWelsh", false))) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
+        int at = Morning.time(this);
+        java.util.Calendar day = java.util.Calendar.getInstance();
+        day.set(java.util.Calendar.HOUR_OF_DAY, at / 60);
+        day.set(java.util.Calendar.MINUTE, at % 60);
+        String clock = android.text.format.DateFormat.getTimeFormat(this).format(day.getTime());
+        try { home.evaluateJavascript("morning(" + js(new JSONObject().put("on", Morning.on(this) && Morning.allowed(this)).put("time", clock)) + ");phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");brand(" + js(new JSONObject().put("name", Brand.welshName(this)).put("logo", Brand.welshLogo(this)).put("facebook", hasFacebook()).put("asked", "cy".equals(Welsh.lang(this)) || getPreferences(0).getBoolean("askedWelsh", false))) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
         catch (org.json.JSONException e) { throw new IllegalStateException(e); }
     }
 
@@ -502,11 +602,12 @@ public class NewsActivity extends Activity {
         offers();
     }
 
-    /** First-time questions, one at a time, never over a story: links, then the phone's AI, then Facebook. */
+    /** First-time questions, one at a time, never over a story: links, then the area, then the phone's AI, then Facebook. */
     void offers() {
         if (!homeReady || asking || !hasWindowFocus() || fromLink || storyBox.getVisibility() == View.VISIBLE) return;
         if (stepsNext && linksOn()) { stepsNext = false; home.evaluateJavascript("facebookSteps()", null); return; }
         if (askForLinks()) return;
+        if (!getPreferences(0).getBoolean("askedArea", false)) { home.evaluateJavascript("areaAsk(true)", null); return; }
         if (ai.state.equals("checking")) return;
         if (getPreferences(0).getBoolean("askedAI", false) || ai.state.equals("no")) {
             if (!getPreferences(0).getBoolean("askedFacebook", false) && hasFacebook() && (android.os.Build.VERSION.SDK_INT < 31 || linksOn())) home.evaluateJavascript("facebookAsk()", null);

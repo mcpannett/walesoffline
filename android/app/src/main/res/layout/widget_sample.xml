@@ -1,0 +1,20 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:id="@android:id/background" android:layout_width="match_parent" android:layout_height="match_parent" android:orientation="vertical" android:background="@drawable/w_back">
+  <LinearLayout android:layout_width="match_parent" android:layout_height="42dp" android:gravity="center_vertical" android:paddingStart="16dp" android:background="@drawable/w_bar">
+    <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="1" android:text="WalesOffline" android:textSize="18sp" android:textColor="#ffffff"/>
+    <TextView android:text="Swansea" android:layout_width="wrap_content" android:layout_height="match_parent" android:gravity="center_vertical" android:paddingStart="14dp" android:paddingEnd="16dp" android:maxLines="1" android:textSize="13sp" android:fontFamily="sans-serif-medium" android:textColor="#ffffff" android:drawableEnd="@drawable/w_down" android:drawablePadding="5dp"/>
+  </LinearLayout>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="16dp">
+    <TextView android:text="The latest story from your area" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="2" android:ellipsize="end" android:textSize="15sp" android:fontFamily="sans-serif-medium" android:textColor="@color/w_ink"/>
+    <ImageView android:src="@drawable/w_photo" android:layout_width="64dp" android:layout_height="44dp" android:layout_marginStart="12dp" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+  </LinearLayout>
+  <FrameLayout android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:background="@color/w_rule"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="16dp">
+    <TextView android:text="Another from your area" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="2" android:ellipsize="end" android:textSize="15sp" android:fontFamily="sans-serif-medium" android:textColor="@color/w_ink"/>
+    <ImageView android:src="@drawable/w_photo" android:layout_width="64dp" android:layout_height="44dp" android:layout_marginStart="12dp" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+  </LinearLayout>
+  <FrameLayout android:layout_width="match_parent" android:layout_height="1dp" android:layout_marginStart="16dp" android:layout_marginEnd="16dp" android:background="@color/w_rule"/>
+  <LinearLayout android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1" android:gravity="center_vertical" android:paddingStart="16dp" android:paddingEnd="16dp">
+    <TextView android:text="News from across Wales" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:maxLines="2" android:ellipsize="end" android:textSize="15sp" android:fontFamily="sans-serif-medium" android:textColor="@color/w_ink"/>
+    <ImageView android:src="@drawable/w_photo" android:layout_width="64dp" android:layout_height="44dp" android:layout_marginStart="12dp" android:scaleType="fitXY" android:importantForAccessibility="no"/>
+  </LinearLayout>
+</LinearLayout>
