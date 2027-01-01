@@ -50,7 +50,7 @@ What changed in each version is in the [change log](CHANGELOG.md). The app shows
 
 From version 2.3 the app looks for a new release here twice a day and when you open it. If there is one, it says so on the news page. Tap **Update** and it downloads and installs the new version. If you allow notifications for the app in Android's settings, it also tells you while it is closed. The first time, Android asks you to let the app install updates. Version 2.2 and older need 2.3 installed by hand.
 
-A release has the same app under a few names. They are identical: the name only lets GitHub's own download totals show whether a download was an update or came from Facebook, Instagram or Reddit. The app itself sends no usage data.
+A release has the same app under a few names. They are identical: the name only lets GitHub's own download totals show whether a download was an update or came from Facebook, Instagram or Reddit. The download page also loads a 1-pixel picture from the `page-visits` release, so the same totals show how many times the page was opened. It sets no cookies. The app itself sends no usage data.
 
 ## Rules the code keeps
 - Only the RSS feeds are read automatically: the open section, at most every 10 minutes, or when you pull down. The round-up and the widget also read while the app is closed. The round-up reads two feeds, your area and News, once a day. The widget reads the section you chose about once an hour, with photos for the stories it shows. Tapping a red section label under a headline opens that section's feed.
