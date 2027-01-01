@@ -38,6 +38,8 @@ else if(q==='instagram'||/instagram/i.test(r))f='instagram';
 else if(q==='reddit'||/reddit/i.test(r))f='reddit';
 var a=document.querySelector('.b');
 if(f)a.href=a.href.replace('WalesOffline.apk','WalesOffline-'+f+'.apk');
+// Counts visits: loads a 1-pixel picture stored in this project's releases, so GitHub's own totals show how many. No cookies, no other company.
+new Image().src='https://github.com/mcpannett/walesoffline/releases/download/page-visits/visit'+(f==='facebook'||f==='instagram'?'-'+f:'')+'.gif?'+Date.now();
 setTimeout(function(){location.href=a.href},1000);
 })();
 </script>
