@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Download WalesOffline</title>
 <meta name="description" content="WalesOnline stories, no ads. Free Android app. Unofficial, not linked to Reach plc.">
-<meta http-equiv="refresh" content="1;url=https://github.com/mcpannett/walesoffline/releases/latest/download/WalesOffline.apk">
+<noscript><meta http-equiv="refresh" content="1;url=https://github.com/mcpannett/walesoffline/releases/latest/download/WalesOffline.apk"></noscript>
 <style>
 *{box-sizing:border-box}
 body{margin:0;min-height:100vh;display:flex;flex-direction:column;font:18px/1.5 system-ui,Roboto,"Segoe UI",sans-serif;background:#fff;color:#1a1a1a}
@@ -29,5 +29,17 @@ p{margin:0 0 20px}
 <p class="s">Android phones only. <a href="https://github.com/mcpannett/walesoffline">About the app and its code</a></p>
 <p class="s">Unofficial, not linked to Reach plc.</p>
 </main>
+<script>
+// Same app for everyone. The file name only says which site the visit came from, so GitHub's own download totals can be split.
+(function(){
+var q=new URLSearchParams(location.search).get('from')||'',r=document.referrer,f='';
+if(q==='facebook'||/facebook/i.test(r))f='facebook';
+else if(q==='instagram'||/instagram/i.test(r))f='instagram';
+else if(q==='reddit'||/reddit/i.test(r))f='reddit';
+var a=document.querySelector('.b');
+if(f)a.href=a.href.replace('WalesOffline.apk','WalesOffline-'+f+'.apk');
+setTimeout(function(){location.href=a.href},1000);
+})();
+</script>
 </body>
 </html>
