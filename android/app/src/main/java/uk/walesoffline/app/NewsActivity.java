@@ -462,9 +462,12 @@ public class NewsActivity extends Activity {
         asking = true;
         new android.app.AlertDialog.Builder(this).setTitle(t("Open WalesOnline links here?"))
             .setMessage(t("samsung".equalsIgnoreCase(android.os.Build.MANUFACTURER) ? "On the next screen, tap Supported web addresses and turn on both walesonline.co.uk switches. The app then comes back by itself." : "On the next screen, tap Add link, tick both walesonline.co.uk boxes, then tap Add. The app then comes back by itself."))
-            .setPositiveButton(t("Set up"), (d, w) -> { asked(); startActivity(new Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName()))); comeBack(this::linksOn); })
+            .setPositiveButton(t("Set up"), (d, w) -> { asked(); linkSettings(); comeBack(this::linksOn); })
             .setNegativeButton(t("Not now"), (d, w) -> asked()).setOnDismissListener(d -> asking = false).show();
     }
+
+    /** Android's own screen for which links open in this app. */
+    void linkSettings() { startActivity(new Intent(android.provider.Settings.ACTION_APP_OPEN_BY_DEFAULT_SETTINGS, Uri.parse("package:" + getPackageName()))); }
 
     static final String FACEBOOK = "com.facebook.katana";
 
@@ -542,6 +545,7 @@ public class NewsActivity extends Activity {
         String what = u.getHost(), k = String.valueOf(u.getLastPathSegment());
         if ("update".equals(what)) { if ("now".equals(k)) update(); else Updater.look(this, true); }
         else if ("facebook".equals(what)) facebook(k);
+        else if ("links".equals(what)) { if (android.os.Build.VERSION.SDK_INT >= 31) { if (linksOn()) linkSettings(); else setUpLinks(); } }
         else if ("news".equals(what)) offers();  // "What's new" was closed
         else if ("area".equals(what)) area(u.getQueryParameter("name"));
         else if ("morning".equals(what)) morning(k);
@@ -588,7 +592,7 @@ public class NewsActivity extends Activity {
         day.set(java.util.Calendar.HOUR_OF_DAY, at / 60);
         day.set(java.util.Calendar.MINUTE, at % 60);
         String clock = android.text.format.DateFormat.getTimeFormat(this).format(day.getTime());
-        try { home.evaluateJavascript("morning(" + js(new JSONObject().put("on", Morning.on(this) && Morning.allowed(this)).put("time", clock)) + ");phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");brand(" + js(new JSONObject().put("name", Brand.welshName(this)).put("logo", Brand.welshLogo(this)).put("facebook", hasFacebook()).put("asked", "cy".equals(Welsh.lang(this)) || getPreferences(0).getBoolean("askedWelsh", false))) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
+        try { home.evaluateJavascript("morning(" + js(new JSONObject().put("on", Morning.on(this) && Morning.allowed(this)).put("time", clock)) + ");phoneAI(" + js(new JSONObject().put("state", ai.state).put("pct", ai.percent).put("on", factsOn())) + ");appUpdate(" + js(Updater.forPage(this)) + ");brand(" + js(new JSONObject().put("name", Brand.welshName(this)).put("logo", Brand.welshLogo(this)).put("facebook", hasFacebook()).put("links", android.os.Build.VERSION.SDK_INT < 31 ? "" : linksOn() ? "on" : "off").put("asked", "cy".equals(Welsh.lang(this)) || getPreferences(0).getBoolean("askedWelsh", false))) + ");language('" + ("cy".equals(Welsh.lang(this)) ? "cy" : "en") + "','" + welsh.state + "')", null); }
         catch (org.json.JSONException e) { throw new IllegalStateException(e); }
     }
 

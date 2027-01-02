@@ -7,7 +7,7 @@ function readStory() {
   // A match page holds only its newest 15 updates. Ask the live-score service for the rest, as the page's own "Load more" button does.
   var feed = matchFeed();
   if (feed && !feed.done) return '';  // Read again in a moment
-  var junk = /^(read (more|next)\b|see also\b|subscribe\b|advert(isement)?\b|article continues|click here|.*\bclick here to add\b|sign up\b|follow us\b|don't miss\b|view \d+ images?$|add us as|join (our|the)\b.*(whatsapp|newsletter|community|channel|group)|get (the|our|more|all)\b.*(newsletter|inbox|updates|from us)|(choose|make|add) .*(favourite|preferred source)|.*(whatsapp|newsletter).*(sign up|click|tap|join|subscribe)|(related|recommended)( articles| stories)?$|share( this)?$|comments?$|loading.*$|the post .* appeared first on)/i;
+  var junk = /^(read (more|next)\b|see also\b|subscribe\b|advert(isement)?\b|article continues|click here|.*\bclick here to add\b|sign up\b|follow us\b|don't miss\b|view \d+ images?$|add us as|join (our|the)\b.*(whatsapp|newsletter|community|channel|group)|get (the|our|more|all)\b.*(newsletter|inbox|updates|from us)|(choose|make|add) .*(favourite|preferred source)|.*(whatsapp|newsletter).*(sign up|click|tap|join|subscribe)|(related|recommended)( articles| stories)?$|share( this)?$|comments?$|view post$|content cannot be displayed without consent\.?$|loading.*$|the post .* appeared first on)/i;
   var ld = {};
   document.querySelectorAll('script[type="application/ld+json"]').forEach(function (s) {
     try { var walk = function (o) { if (!o || typeof o !== 'object') return; if (Array.isArray(o)) return o.forEach(walk);
@@ -109,8 +109,11 @@ function readStory() {
   }
   function caption(f) {
     var c = f && f.querySelector('figcaption'); if (!c) return '';
+    var head = c.querySelector('[data-testid="caption-header"]'), count = head ? clean(head.textContent) : '';
     var parts = [].map.call(c.querySelectorAll('span'), function (x) { return x.querySelector('span') ? '' : clean(x.textContent); }).filter(Boolean), all = clean(c.textContent);
-    return parts.length > 1 && parts.join('').replace(/\s/g, '') === all.replace(/\s/g, '') ? parts.join(' ') : all.replace(/(\S)\(Image:/, '$1 (Image:');
+    var text = parts.length > 1 && parts.join('').replace(/\s/g, '') === all.replace(/\s/g, '') ? parts.join(' ') : all.replace(/(\S)\(Image:/, '$1 (Image:');
+    // A gallery numbers its photos: keep that apart from the words.
+    return count && /^\d+ of \d+$/.test(count) && text.indexOf(count) === 0 ? count + ' \u00b7 ' + clean(text.slice(count.length)) : text;
   }
   // Live pages mark each update with a line such as "Today18:02 GMT" or "20:42KEY EVENT", sometimes with the reporter's name.
   var month = '(?:Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)', dayName = '(?:(?:Mon|Tue|Tues|Wed|Wednes|Thu|Thur|Thurs|Fri|Sat|Satur|Sun)(?:day)?)';
@@ -165,6 +168,19 @@ function readStory() {
   var words = function (s) { return s.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 40); };
   var first = out.filter(function (b) { return b.t !== 'img'; }).slice(0, 3).filter(function (b) { return words(b.s) === words(intro); })[0];
   if (first && first.t === 'h') { intro = first.s; out.splice(out.indexOf(first), 1); } else if (first) intro = '';
+  // Some photos have their caption beside them instead of inside.
+  out = out.filter(function (b, i) { var p = out[i - 1]; if (b.t !== 'p' || !p || p.t !== 'img' || p.cap || b.s.length > 300 || !/\((Image|Picture|Photo): ?[^)]*\)$/.test(b.s)) return true; p.cap = b.s.replace(/(\S)\((Image|Picture|Photo):/, '$1 ($2:'); return false; });
+  // On some sites the caption sits outside the photo's own box: look each missing one up on the page, and don't show it again as text.
+  var beside = {};
+  document.querySelectorAll('[data-testid="leadimage"],[data-testid^="imageembed"]').forEach(function (e) { var c = caption(e); if (c) e.querySelectorAll('img').forEach(function (i) { [i.getAttribute('data-src'), i.getAttribute('src')].forEach(function (u) { if (u && !beside[key(u)]) beside[key(u)] = c; }); }); });
+  out.forEach(function (b) { if (b.t === 'img' && !b.cap) b.cap = beside[key(b.s)] || ''; });
+  var bare = function (x) { return String(x).replace(/\s/g, ''); }, caps = out.filter(function (b) { return b.t === 'img' && b.cap; }).map(function (b) { return bare(b.cap); });
+  out = out.filter(function (b) { return !(b.t === 'p' && b.s.length > 15 && caps.indexOf(bare(b.s)) >= 0); });
+  // A gallery shows only its first photos until it is opened. The rest are listed in the page's own data: add them after the last one on show.
+  var at = {}, last = -1; out.forEach(function (b, i) { if (b.t === 'img') at[key(b.s)] = i; });
+  var rest = gallery().filter(function (g) { return /^https:\/\/i2-prod\./.test(g.s); });
+  rest.forEach(function (g) { if (key(g.s) in at) last = Math.max(last, at[key(g.s)]); });
+  if (last >= 0) { rest = rest.filter(function (g) { var k = key(g.s); if (!(k in at)) return true; delete at[k]; return false; }); out.splice.apply(out, [last + 1, 0].concat(rest)); }
   // Say so when older updates are missing.
   var total = 0, shown = document.querySelectorAll('[data-testid="live-event-copylink"]').length, cut = !!(feed && feed.cut);
   if (shown) document.querySelectorAll('script:not([src])').forEach(function (s) { var m = s.textContent.match(/totalEntries\\?":(\d+)/); if (m) total = +m[1]; });
@@ -189,4 +205,22 @@ function matchFeed() {
   };
   ask('');
   return f;
+}
+// The open gallery's photos, as listed in the data that came with the page. Nothing is asked for.
+function gallery() {
+  var box = document.querySelector('[data-testid="gallery"],[data-testid="image-count-label"]'); if (!box) return [];
+  var all = '', best = [];
+  document.querySelectorAll('script:not([src])').forEach(function (s) { var m = s.textContent.match(/^\s*self\.__next_f\.push\(\[1,("[\s\S]*")\]\)\s*;?\s*$/); if (m) try { all += JSON.parse(m[1]); } catch (e) { } });
+  for (var from = all.indexOf('"images":['); from >= 0; from = all.indexOf('"images":[', from + 10)) {
+    var i = from + 9, deep = 0, quoted = false;
+    for (; i < all.length; i++) { var ch = all[i]; if (quoted) { if (ch === '\\') i++; else if (ch === '"') quoted = false; } else if (ch === '"') quoted = true; else if (ch === '[' || ch === '{') deep++; else if ((ch === ']' || ch === '}') && !--deep) break; }
+    try {
+      var list = JSON.parse(all.slice(from + 9, i + 1)).filter(function (x) { return x && typeof x.src === 'string' && x.data; });
+      if (list.length > best.length && list.some(function (x) { return x.imageId && document.querySelector('[data-testid="imageembed-' + x.imageId + '"]'); })) best = list;
+    } catch (e) { }
+  }
+  return best.map(function (x, n) {
+    var t = String(x.data.captionTitle || '').replace(/\s+/g, ' ').trim(), c = String(x.data.captionCredit || '').replace(/\s+/g, ' ').trim();
+    return {t: 'img', s: x.src, cap: [(n + 1) + ' of ' + best.length, [t, c && '(Image: ' + c + ')'].filter(Boolean).join(' ')].filter(Boolean).join(' \u00b7 '), more: true};
+  });
 }

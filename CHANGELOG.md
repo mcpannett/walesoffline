@@ -2,6 +2,15 @@
 
 What changed in each version of WalesOffline. The app shows the same list under **Settings**, **What's new**.
 
+## 3.01 (2 January 2027)
+- **New:** a Links section in settings. Use it to open WalesOnline links in the app if you said Not now the first time, or to switch them off again.
+- **New:** the widget now scrolls, so you can see up to 20 stories.
+- **Improved:** the widget checks for new stories about every 30 minutes instead of once an hour.
+- **Improved:** gallery photos are clearly numbered, such as 1 of 33.
+- **Fixed:** picture galleries now show every photo. Before, the app stopped after the first few.
+- **Fixed:** captions and credits that were missing on some live pages and stories now show under the photo.
+- **Fixed:** leftover lines such as "View Post" no longer appear in stories.
+
 ## 3.0 (1 January 2027)
 - **My area:** choose from 22 areas and get its news in its own tab. It replaces the fixed Swansea tab.
 - **Saved stories:** tap Save under a headline to keep a story for later. Tap the bookmark on the front page to see them.

@@ -21,7 +21,7 @@ Pull down on a section or a story to refresh it.
 ## About the content
 - **Free, and not a business.** There is no charge, no advertising and no account, and the project makes no money.
 - **No news is included or hosted here.** This page holds only the app's own code. Each phone gets headlines, articles and photos straight from WalesOnline, and there is no server in between.
-- **Articles are not kept.** One loads when you tap it. The phone keeps recent headlines, short summaries and links, and the widget's small photos while they are on show.
+- **Articles are not kept.** One loads when you tap it. The phone keeps recent headlines, short summaries and links, and the widget's small photos while their stories are in it.
 - **Adverts and trackers are not loaded.** The app asks only for the article page, its photos and, for a match, its live scores. So WalesOnline earns nothing from adverts on a story read here, and may not count the visit. If you enjoy its journalism, please visit [the site](https://www.walesonline.co.uk) or its own app too.
 - **Every story names its writer**, and photos keep their credits where the site gives them.
 - **Your use is your own responsibility**, including following the site's terms.
@@ -32,11 +32,11 @@ Pull down on a section or a story to refresh it.
 - **My area:** choose one of Wales's 22 council areas and it gets its own tab. Quiet areas are filled up with other local news.
 - **Save:** the button under a story's headline keeps its headline and link. Tap the bookmark in the red bar on the front page to see them. The story itself is not kept, so you need the internet to read it.
 - **Morning round-up:** one notification a day with five headlines, starting with your area. It is off until you turn it on in the settings, where you also choose the time. Android may deliver it a few minutes late.
-- **Widget:** three headlines with photos on your home screen, refreshed about once an hour. Tap the section name on it to choose what it shows. Each widget can have its own. Hold a finger on an empty part of the home screen, tap **Widgets** and look for WalesOffline.
+- **Widget:** up to 20 headlines with photos on your home screen, refreshed about every 30 minutes. Scroll down for older ones. Tap the section name on it to choose what it shows. Each widget can have its own. Hold a finger on an empty part of the home screen, tap **Widgets** and look for WalesOffline.
 
 Headlines in the round-up and the widget are always in English.
 
-Links to stories in other apps open in WalesOffline once its web addresses are on. Facebook opens links inside itself until you tick **Open links in external browser** under its **Settings**, **Media**. If Facebook is on your phone, the app asks once and shows you how. An address typed into Chrome stays in Chrome. To move that page over, tap Chrome's menu, **Share**, then **WalesOffline**.
+Links to stories in other apps open in WalesOffline once its web addresses are on. If you skipped that at the start, tap **Set up** under **Links** in the settings (Android 12 and newer). Facebook opens links inside itself until you tick **Open links in external browser** under its **Settings**, **Media**. If Facebook is on your phone, the app asks once and shows you how. An address typed into Chrome stays in Chrome. To move that page over, tap Chrome's menu, **Share**, then **WalesOffline**.
 
 ## Cymraeg
 The **English | Cymraeg** switch is at the top of the front page. The first time you choose Welsh, you can also change the app's name to **CymruAll-lein** and its logo from W to C. Both are in the settings afterwards. Your phone may move the icon when you do this. Headlines and stories are translated on the phone by Google's translator, so expect mistakes, mostly in headlines. The English original is the correct version.
@@ -53,7 +53,7 @@ From version 2.3 the app looks for a new release here twice a day and when you o
 A release has the same app under a few names. They are identical: the name only lets GitHub's own download totals show whether a download was an update or came from Facebook, Instagram or Reddit. The download page also loads a 1-pixel picture from the `page-visits` release, so the same totals show how many times the page was opened. It sets no cookies. The app itself sends no usage data.
 
 ## Rules the code keeps
-- Only the RSS feeds are read automatically: the open section, at most every 10 minutes, or when you pull down. The round-up and the widget also read while the app is closed. The round-up reads two feeds, your area and News, once a day. The widget reads the section you chose about once an hour, with photos for the stories it shows. Tapping a red section label under a headline opens that section's feed.
+- Only the RSS feeds are read automatically: the open section, at most every 10 minutes, or when you pull down. The round-up and the widget also read while the app is closed. The round-up reads two feeds, your area and News, once a day. The widget reads the section you chose about every 30 minutes, with photos for the stories in it. Tapping a red section label under a headline opens that section's feed.
 - An article loads only when you tap it, without its adverts, trackers and menus, and it is not saved. If the app can't tidy a page, it shows you the original with everything on it.
 - A "not a robot" check is always left to you.
 - Just the facts runs on the phone, and only after you turn it on.

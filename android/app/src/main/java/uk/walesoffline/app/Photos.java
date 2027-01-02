@@ -15,13 +15,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 
-/** The widget's small photos: cut to size with round corners, and kept only while their story is on show. */
+/** The widget's small photos: cut to size with round corners, and kept only while their story is in the widget. */
 final class Photos {
     private static final int WIDE = 64, HIGH = 44, ROUND = 8;  // As in the widget's layout
 
@@ -35,22 +37,20 @@ final class Photos {
         return url.isEmpty() || !f.exists() ? null : BitmapFactory.decodeFile(f.getPath());
     }
 
-    /** Gets the photos that are missing, all at once, and drops those no longer needed. Says whether there are new ones. */
+    /** Gets the photos that are missing, a few at a time, and drops those no longer needed. Says whether there are new ones. */
     static boolean fetch(Context c, Collection<String> urls) {
         Set<String> keep = new HashSet<>();
-        List<Thread> work = new ArrayList<>();
+        ExecutorService work = Executors.newFixedThreadPool(5);
         boolean[] got = {false};
         for (String u : urls) {
             if (!u.startsWith("https://")) continue;
             File f = file(c, u);
             keep.add(f.getName());
             if (f.exists()) continue;
-            Thread t = new Thread(() -> { if (get(c, u, f)) got[0] = true; });
-            t.start();
-            work.add(t);
+            work.execute(() -> { if (get(c, u, f)) got[0] = true; });
         }
-        long until = System.currentTimeMillis() + 15000;
-        try { for (Thread t : work) t.join(Math.max(1, until - System.currentTimeMillis())); }
+        work.shutdown();
+        try { if (!work.awaitTermination(25, TimeUnit.SECONDS)) work.shutdownNow(); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); }
         File[] all = folder(c).listFiles();
         if (all != null) for (File f : all) if (!keep.contains(f.getName().replaceAll("\\.part$", ""))) f.delete();

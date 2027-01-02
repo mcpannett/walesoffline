@@ -57,15 +57,18 @@ class Updater {
     /** The newer version's number, or "". */
     static String next(Context c) { String v = saved(c).getString("version", ""); return newer(v, now(c)) ? v : ""; }
 
+    /** Versions read like decimals: 3.01 comes after 3.0 and before 3.1. */
     static boolean newer(String a, String b) {
         if (!a.matches("\\d{1,4}(\\.\\d{1,4}){0,3}")) return false;
         String[] x = a.split("\\."), y = b.split("\\.");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
-            int d = (i < x.length ? Integer.parseInt(x[i]) : 0) - (i < y.length ? Integer.parseInt(y[i]) : 0);
+            int d = part(x, i) - part(y, i);
             if (d != 0) return d > 0;
         }
         return false;
     }
+
+    private static int part(String[] v, int i) { return i >= v.length ? 0 : Integer.parseInt(i == 0 ? v[0] : (v[i] + "0000").substring(0, 4)); }
 
     static void set(String s, String reason) { state = s; why = reason; MAIN.post(() -> { if (changed != null) changed.run(); }); }
 

@@ -57,7 +57,7 @@ function saveButton(){const b=el('button','','save'),t=el('span');b.type='button
  b.onclick=()=>{$('toast').hidden=true;if(kept(x.link))saved=saved.filter(y=>bare(y.link)!==bare(x.link));else{const first=photos()[0];toast('Saved. Find it under the bookmark on the front page.');saved=[{link:bare(x.link),title:x.title||art.title,summary:x.summary||art.intro||'',cat:x.cat||'',img:x.img||(first?first.s:''),time:x.time||Math.round((Date.parse(art.date)||Date.now())/1000)},...saved].slice(0,200)}
   set.put('saved',JSON.stringify(saved));say()};return b}
 // A story photo with its caption. It disappears if the photo can't load.
-function photo(b,i){const f=el('figure');if(!i){i=el('img');i.referrerPolicy='no-referrer';i.src=b.s}i.alt=b.cap||'';i.onerror=()=>{const o=ownCopy(i.src);if(o)i.src=o;else f.remove()};f.append(i);if(b.cap)f.append(tx(el('figcaption'),b.cap));return f}
+function photo(b,i){const f=el('figure');if(!i){i=el('img');i.referrerPolicy='no-referrer';if(b.more)i.loading='lazy';i.src=b.s}i.alt=b.cap||'';i.onerror=()=>{const o=ownCopy(i.src);if(o)i.src=o;else f.remove()};f.append(i);if(b.cap)f.append(tx(el('figcaption'),b.cap));return f}
 const photos=()=>art?art.blocks.filter(b=>b.t==='img'&&/^https:/.test(b.s)):[];
 function showArticle(o){if(mode!=='article'&&!(mode==='news'&&o.force))return;if(mode!=='article')view('article');art=o;$('amsg').textContent='';const s=$('story');s.replaceChildren(tx(el('h1'),o.title));
  if(o.intro&&!o.blocks.some(b=>b.s===o.intro))s.append(tx(el('p','','intro'),o.intro));
@@ -84,7 +84,7 @@ function settings(){const r=(on,t,f)=>{const b=el('button',t);b.type='button';b.
  $('theme').replaceChildren(...[['phone','Phone'],['light','Light'],['dark','Dark']].map(([k,n])=>r(set.get('theme','phone')===k,W(n),()=>{set.put('theme',k);paint();credit();settings();location.href='walesai://theme/'+k})));
  const pick=(name,logo)=>location.href='walesai://brand/set?name='+(name?1:0)+'&logo='+(logo?1:0),face=c=>{const b=r(who.logo===c,'',()=>pick(who.name,c)),i=el('img');i.src=c?'logo-c.png':'logo-w.png';i.alt=c?'C':'W';b.append(i);return b};
  $('brand').hidden=lang!=='cy'&&!who.name&&!who.logo;$('bname').replaceChildren(r(!who.name,'WalesOffline',()=>pick(false,who.logo)),r(who.name,'CymruAll-lein',()=>pick(true,who.logo)));$('blogo').replaceChildren(face(false),face(true));
- $('fb').hidden=!who.facebook;$('fbname').textContent=W('Open them in {}',$('logo').textContent);
+ $('links').hidden=!who.links&&!who.facebook;$('linkoff').hidden=who.links!=='off';$('linkon').hidden=who.links!=='on';$('fb').hidden=!who.facebook;
  $('areaname').textContent=data?W(data.area):'';$('mornon').checked=morn.on;$('mornat').hidden=!morn.on;$('morntime').textContent=morn.time;
  $('factson').checked=factsOn();$('factson').disabled=phone.state==='no'||phone.state==='checking';
  $('aistate').textContent=phone.state==='getting'?W('Getting ready {}. You can carry on reading.',phone.pct?phone.pct+'%':'').replace(' .','.'):W({checking:'Checking what this phone can do…',no:"This phone doesn't have the built-in AI this needs."}[phone.state]||"Uses your phone's own AI. Free, no login, and stories stay on your phone.")}
@@ -166,7 +166,7 @@ const DIALOGS=['welcome','area','newver','fbask','fbsteps','whatsnew','drawer'];
 function facebookAsk(){if(mode==='news'&&!DIALOGS.some(n=>$(n).open))$('fbask').showModal()}
 function facebookSteps(){$('fbol').replaceChildren(...['Tap **Open Facebook settings** below','Scroll down and tap **Media**','Go to the bottom and tick this box:'].map(s=>{const l=el('li');l.append(inline(el('span'),W(s)));return l}));if(!$('fbsteps').open)$('fbsteps').showModal()}
 $('fbask').onclose=()=>location.href='walesai://facebook/asked';$('fano').onclick=()=>$('fbask').close();$('fayes').onclick=()=>{$('fbask').close();facebookSteps()};
-$('fsno').onclick=()=>$('fbsteps').close();$('fsgo').onclick=()=>location.href='walesai://facebook/open';$('fbhow').onclick=()=>location.href='walesai://facebook/how';
+$('fsno').onclick=()=>$('fbsteps').close();$('fsgo').onclick=()=>location.href='walesai://facebook/open';$('fbhow').onclick=()=>location.href='walesai://facebook/how';$('linkset').onclick=()=>location.href='walesai://links/setup';$('linkon').onclick=()=>location.href='walesai://links/change';
 // Says so once for each new version, on the news page. After that the bar at the top stays until the update is done.
 let told='';function offerUpdate(){const d=$('newver'),v=upd&&upd.next;if(d.open&&(!v||upd.state&&upd.state!=='checking'))d.close();if(!v||upd.state||mode!=='news'||DIALOGS.some(n=>$(n).open)||told===v||set.get('later','')===v)return;told=v;
  $('nvmsg').textContent=W('Version {} is ready. It takes a few seconds, and your settings are kept.',v);
@@ -174,7 +174,8 @@ let told='';function offerUpdate(){const d=$('newver'),v=upd&&upd.next;if(d.open
 // What changed in each version. Shown once after an update, and any time from the settings. The notes are in English.
 const points=l=>{const u=el('ul');u.lang='en';u.append(...l.map(s=>inline(el('li'),s)));return u};let changes=[];
 fetch('/changes.json').then(r=>r.json()).then(j=>{changes=j;offerNews()}).catch(()=>{});
-const above=(a,b)=>{const x=a.split('.'),y=b.split('.');for(let i=0;i<4;i++){const d=(x[i]||0)-(y[i]||0);if(d)return d>0}return false};
+// Read like decimals: 3.01 comes after 3.0 and before 3.1.
+const above=(a,b)=>{const x=a.split('.'),y=b.split('.');for(let i=0;i<4;i++){const n=l=>i?+('0.'+(l[i]||0)):+l[0],d=n(x)-n(y);if(d)return d>0}return false};
 function showNews(l,t){$('wnt').textContent=t;$('wnlist').replaceChildren(...l.flatMap(c=>[...l.length>1?[el('h3',W('Version {}',c.v))]:[],points(c.changes)]));$('whatsnew').showModal();$('wnlist').scrollTop=0}
 function offerNews(){if(!upd||!changes.length)return;const was=set.get('seen','');if(was===upd.now)return;if(!upd.updated){set.put('seen',upd.now);return}
  if(mode!=='news'||DIALOGS.some(n=>$(n).open))return;set.put('seen',upd.now);const l=changes.filter(c=>c.v===upd.now||was&&above(c.v,was)&&!above(c.v,upd.now));if(l.length)showNews(l,l.length>1?W("What's new"):W("What's new in version {}",upd.now))}
